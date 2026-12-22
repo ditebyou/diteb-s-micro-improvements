@@ -1,0 +1,26 @@
+# build output
+build/
+build-*/
+cmake-build-*/
+
+# objects / libraries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.d
+
+# editors
+.vscode/
+.cache/
+.clangd/
+.idea/
+.vs/
+.history/
+*.sublime-workspace
+
+# macOS
+.DS_Store

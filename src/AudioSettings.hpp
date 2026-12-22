@@ -1,0 +1,47 @@
+#pragma once
+
+#include <Geode/Geode.hpp>
+
+#include <string>
+
+namespace diteb::audio {
+	/// Menu Music has always been a checkbox in Geometry Dash. With this mod it becomes a
+	/// real volume, stored on its own, completely independent from the Music slider.
+	///
+	/// All the values here are 0..1, exactly like `GameManager::m_bgVolume`.
+
+	/// Volume of the menu track (0..1). On the very first run it simply inherits the
+	/// current Music volume, so nothing changes until the player touches the new slider.
+	float menuMusicVolume();
+
+	/// Sets (and persists) the menu music volume, applying it to the audio engine right away.
+	void setMenuMusicVolume(float volume);
+
+	/// Re-applies the stored menu music volume without touching the fade-in (used right after
+	/// the game finished starting the menu track).
+	void applyMenuMusicVolume();
+
+	/// Called every frame from the audio engine: keeps the music volume from being taken over
+	/// by the Music slider / `GameManager::updateMusic` while the menu track is playing.
+	void tickMenuMusic();
+
+	/// Vanilla keeps "Menu Music" as a game variable that switches the track off entirely
+	/// (0x0122 == true means "do not play menu music"). The checkbox is gone, so the switch is
+	/// always cleared.
+	void ensureMenuMusicEnabled();
+
+	/// True while the actual menu loop is playing (and not a level song or a song preview).
+	bool menuTrackPlaying();
+
+	void setMusicVolume(float volume);
+	void setSfxVolume(float volume);
+
+	/// "80%", "2.3%", "99.9%" — used for the little labels next to the sliders.
+	std::string formatPercent(float volume);
+
+	/// Same as above without the percent sign, for pre-filling the text input.
+	std::string formatPercentNumber(float volume);
+
+	/// Parses "80", "2.3", "99,9", " 55 % " -> 0..1. Returns false when it is not a number.
+	bool parsePercent(std::string const& text, float& out);
+}

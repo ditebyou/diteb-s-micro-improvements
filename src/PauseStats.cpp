@@ -1,10 +1,11 @@
 // Pause Stats, ported to Geometry Dash 2.2091 / Geode 6.1.0.
-// Original mod by XJotaBeLikeX (github.com/Jotabelike/PauseStats), MIT-style open source.
-// The level id dependency the original had (cvolton.level-id-api) is not needed here: the
-// stats are keyed by the level id / level string that Geometry Dash itself provides.
+// Original mod (and all of the pause menu stats below) by XJotaBeLikeX:
+// https://github.com/Jotabelike/PauseStats - published open source by its author.
+// The `cvolton.level-id-api` dependency the original had is not needed here: the stats are
+// keyed by the level id / level string that Geometry Dash itself provides.
 
-#include "AudioSettings.hpp"
-
+#include <Geode/binding/GJGameLevel.hpp>
+#include <Geode/binding/GameManager.hpp>
 #include <Geode/binding/GameObject.hpp>
 #include <Geode/binding/GameStatsManager.hpp>
 #include <Geode/binding/PauseLayer.hpp>

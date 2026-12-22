@@ -214,6 +214,7 @@ private:
 			"Music Volume", current,
 			[this, self](float value) {
 				audio::setMusicVolume(value);
+				if (m_musicSlider) m_musicSlider->setValue(value);
 				if (m_fields->menuMusicSlider) {
 					m_fields->menuMusicSlider->setValue(audio::menuMusicVolume());
 				}
@@ -231,6 +232,7 @@ private:
 			"SFX Volume", current,
 			[this, self](float value) {
 				audio::setSfxVolume(value);
+				if (m_sfxSlider) m_sfxSlider->setValue(value);
 				this->refreshVolumeLabels();
 			}
 		)->show();

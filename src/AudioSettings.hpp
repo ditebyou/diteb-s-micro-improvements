@@ -17,13 +17,18 @@ namespace diteb::audio {
 	/// Sets (and persists) the menu music volume, applying it to the audio engine right away.
 	void setMenuMusicVolume(float volume);
 
-	/// Re-applies the stored menu music volume without touching the fade-in (used right after
-	/// the game finished starting the menu track).
+	/// Re-applies the stored menu music volume, but only while the menu track is the one
+	/// that is playing (used right after the game starts or fades in the menu track, and
+	/// after the Music slider changed).
 	void applyMenuMusicVolume();
 
-	/// Called every frame from the audio engine: keeps the music volume from being taken over
-	/// by the Music slider / `GameManager::updateMusic` while the menu track is playing.
+	/// Called every frame from the audio engine: keeps the menu track on its own volume
+	/// while it plays, and hands the engine back to the Music volume everywhere else.
 	void tickMenuMusic();
+
+	/// Puts the engine's music volume back to the Music setting (level songs, previews).
+	/// Called when a level starts, so a level can never inherit the menu music volume.
+	void resetMusicVolume();
 
 	/// Vanilla keeps "Menu Music" as a game variable that switches the track off entirely
 	/// (0x0122 == true means "do not play menu music"). The checkbox is gone, so the switch is
@@ -36,10 +41,10 @@ namespace diteb::audio {
 	void setMusicVolume(float volume);
 	void setSfxVolume(float volume);
 
-	/// "80%", "2.3%", "99.9%" — used for the little labels next to the sliders.
+	/// "80%", "2.3%", "99.9%" — used for the little fields next to the sliders.
 	std::string formatPercent(float volume);
 
-	/// Same as above without the percent sign, for pre-filling the text input.
+	/// Same as above without the percent sign, for the text of the input field.
 	std::string formatPercentNumber(float volume);
 
 	/// Parses "80", "2.3", "99,9", " 55 % " -> 0..1. Returns false when it is not a number.

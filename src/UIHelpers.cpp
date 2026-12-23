@@ -1,15 +1,20 @@
 #include "UIHelpers.hpp"
 
+#include "AudioSettings.hpp"
+
 #include <Geode/binding/CCMenuItemToggler.hpp>
 
 #include <cmath>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace geode::prelude;
 
 namespace {
+	constexpr float FIELD_WIDTH = 58.f;
+
 	void collectChildren(CCNode* root, std::function<void(CCNode*)> const& visitor) {
 		if (!root) return;
 		for (auto child : CCArrayExt<CCNode>(root->getChildren())) {
@@ -93,14 +98,50 @@ namespace diteb::ui {
 		return best;
 	}
 
-	CCMenuItemSpriteExtra* makePercentButton(
-		CCLabelBMFont*& outLabel, CCObject* target, SEL_MenuHandler handler, float scale
+	CCNode* makePercentField(
+		TextInput*& outInput, std::function<void(float)> onValue, float scale
 	) {
-		auto label = CCLabelBMFont::create("0%", "bigFont.fnt");
-		label->setScale(scale);
-		label->setColor({ 120, 240, 255 });
-		outLabel = label;
+		auto input = TextInput::create(FIELD_WIDTH, "100", "bigFont.fnt");
+		input->setScale(scale);
+		input->setCommonFilter(CommonFilter::UFloat);
+		input->setMaxCharCount(6);
+		input->setNumericMode(true);
+		input->setAlignment(Label::Alignment::Center);
+		input->setTextColor({ 120, 240, 255, 255 });
+		input->setCallback([onValue = std::move(onValue)](std::string const& text) {
+			float value = 0.f;
+			if (onValue && audio::parsePercent(text, value)) {
+				onValue(value);
+			}
+		});
+		outInput = input;
 
-		return CCMenuItemSpriteExtra::create(label, target, handler);
+		auto node = CCNode::create();
+		node->setID("percent-field"_spr);
+
+		input->setPosition({ 0.f, 0.f });
+		node->addChild(input);
+
+		auto sign = CCLabelBMFont::create("%", "bigFont.fnt");
+		sign->setScale(scale * 1.1f);
+		sign->setColor({ 120, 240, 255 });
+		sign->setPosition({
+			FIELD_WIDTH * scale * 0.5f + 3.f + sign->getContentSize().width * sign->getScale() * 0.5f,
+			0.f
+		});
+		node->addChild(sign);
+
+		return node;
+	}
+
+	void syncPercentField(TextInput* input, float value) {
+		if (!input) return;
+		// never fight the player while they are typing
+		if (input->isFocused()) return;
+
+		auto text = audio::formatPercentNumber(value);
+		if (input->getString() != text) {
+			input->setString(text);
+		}
 	}
 }

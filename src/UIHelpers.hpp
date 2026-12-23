@@ -1,7 +1,9 @@
 #pragma once
 
 #include <Geode/Geode.hpp>
+#include <Geode/ui/TextInput.hpp>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -21,10 +23,15 @@ namespace diteb::ui {
 		cocos2d::CCNode* root, cocos2d::CCPoint const& worldPosition, float maxDistance
 	);
 
-	/// Builds the small, clickable percentage label used next to the volume sliders.
-	/// `outLabel` receives the label so it can be updated later on.
-	CCMenuItemSpriteExtra* makePercentButton(
-		cocos2d::CCLabelBMFont*& outLabel, cocos2d::CCObject* target,
-		cocos2d::SEL_MenuHandler handler, float scale
+	/// Small percentage field to put next to a volume control: a text input with a "%" sign
+	/// after it. It is always there, so changing the value is one click and typing - no popup.
+	/// `onValue` gets the typed value (0..1) whenever the text is a valid percentage.
+	/// `outInput` receives the input so the caller can keep it in sync with the volume.
+	cocos2d::CCNode* makePercentField(
+		geode::TextInput*& outInput, std::function<void(float)> onValue, float scale = 0.42f
 	);
+
+	/// Writes `value` into the field as "80" / "2.3" / "99.9", unless the player is typing in
+	/// it right now (then the text is left to them).
+	void syncPercentField(geode::TextInput* input, float value);
 }

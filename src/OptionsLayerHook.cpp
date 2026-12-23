@@ -1,14 +1,16 @@
 #include "AudioSettings.hpp"
 #include "UIHelpers.hpp"
-#include "VolumeInputPopup.hpp"
 
 #include <Geode/binding/CCMenuItemToggler.hpp>
-#include <Geode/binding/FMODAudioEngine.hpp>
 #include <Geode/binding/GameManager.hpp>
 #include <Geode/binding/OptionsLayer.hpp>
 #include <Geode/binding/Slider.hpp>
 #include <Geode/binding/SliderThumb.hpp>
 #include <Geode/modify/OptionsLayer.hpp>
+#include <Geode/ui/TextInput.hpp>
+
+#include <cmath>
+#include <functional>
 
 using namespace geode::prelude;
 using namespace diteb;
@@ -21,7 +23,10 @@ namespace {
 	constexpr float MENU_SLIDER_OFFSET = -20.f;
 	constexpr float MENU_SLIDER_OFFSET_Y = -8.f;
 	constexpr float MENU_TITLE_OFFSET_Y = 19.f;
-	constexpr float MENU_PERCENT_OFFSET_Y = -18.f;
+	constexpr float MENU_FIELD_OFFSET_Y = -20.f;
+	constexpr float FIELD_SCALE = 0.4f;
+	//! a thumb that moved less than this is not considered moved (pixel quantisation)
+	constexpr float THUMB_EPSILON = 0.0005f;
 }
 
 /**
@@ -29,17 +34,21 @@ namespace {
  *
  * - "Menu Music" stops being an on/off checkbox and becomes a real volume slider that is
  *   completely independent from the Music slider.
- * - The Music and SFX titles get a small clickable percentage next to them, so the exact
- *   value can be typed in (decimals allowed).
+ * - Next to the Music and SFX titles there is a small percentage field: click it and type the
+ *   exact value (decimals allowed) - no extra window.
+ * - Everything is kept in sync every frame, so dragging a slider updates the field at once.
  */
 class $modify(DitebOptionsLayer, OptionsLayer) {
 public:
 	struct Fields {
 		Slider* menuMusicSlider = nullptr;
-		CCLabelBMFont* menuMusicPercent = nullptr;
-		CCLabelBMFont* musicPercent = nullptr;
-		CCLabelBMFont* sfxPercent = nullptr;
-		CCMenu* volumeMenu = nullptr;
+		TextInput* musicField = nullptr;
+		TextInput* sfxField = nullptr;
+		TextInput* menuMusicField = nullptr;
+
+		float lastMusicThumb = -1.f;
+		float lastSfxThumb = -1.f;
+		float lastMenuMusicThumb = -1.f;
 	};
 
 	void customSetup() {
@@ -54,8 +63,17 @@ public:
 										   : static_cast<CCNode*>(this);
 
 		this->buildMenuMusic(container);
-		this->buildPercentButtons(container);
-		this->refreshVolumeLabels();
+		this->buildPercentFields(container);
+		this->syncVolumeFields();
+
+		// the slider callbacks of the game do not fire for every step of a drag, so the
+		// fields are brought up to date every frame instead of on the slider handlers
+		this->scheduleUpdate();
+	}
+
+	void update(float dt) override {
+		OptionsLayer::update(dt);
+		this->syncVolumeFields();
 	}
 
 	void musicSliderChanged(CCObject* sender) {
@@ -64,12 +82,12 @@ public:
 		// the vanilla handler pushes the Music volume into the audio engine - put the menu
 		// track back on its own volume
 		audio::applyMenuMusicVolume();
-		this->refreshVolumeLabels();
+		this->syncVolumeFields();
 	}
 
 	void sfxSliderChanged(CCObject* sender) {
 		OptionsLayer::sfxSliderChanged(sender);
-		this->refreshVolumeLabels();
+		this->syncVolumeFields();
 	}
 
 private:
@@ -82,13 +100,36 @@ private:
 		return container->convertToNodeSpace(world);
 	}
 
-	void ensureVolumeMenu(CCNode* container) {
-		if (m_fields->volumeMenu) return;
+	/// The slider is the master: whenever its thumb moved (the player dragged it) the value is
+	/// taken from it. Values typed into the field are written into the thumb and recorded in
+	/// `lastThumb`, so they are not overwritten by the (pixel quantised) thumb value.
+	template <class Setter>
+	void followSlider(Slider* slider, float& lastThumb, Setter setter) {
+		if (!slider) return;
+		auto value = slider->getValue();
+		if (std::fabs(value - lastThumb) <= THUMB_EPSILON) return;
 
-		auto menu = CCMenu::create();
-		menu->setPosition({ 0.f, 0.f });
-		container->addChild(menu, 7);
-		m_fields->volumeMenu = menu;
+		lastThumb = value;
+		setter(value);
+	}
+
+	void syncVolumeFields() {
+		auto gameManager = GameManager::sharedState();
+		if (!gameManager) return;
+
+		this->followSlider(this->m_musicSlider, m_fields->lastMusicThumb, [](float value) {
+			audio::setMusicVolume(value);
+		});
+		this->followSlider(this->m_sfxSlider, m_fields->lastSfxThumb, [](float value) {
+			audio::setSfxVolume(value);
+		});
+		this->followSlider(m_fields->menuMusicSlider, m_fields->lastMenuMusicThumb, [](float value) {
+			audio::setMenuMusicVolume(value);
+		});
+
+		ui::syncPercentField(m_fields->musicField, gameManager->m_bgVolume);
+		ui::syncPercentField(m_fields->sfxField, gameManager->m_sfxVolume);
+		ui::syncPercentField(m_fields->menuMusicField, audio::menuMusicVolume());
 	}
 
 	void buildMenuMusic(CCNode* container) {
@@ -146,52 +187,66 @@ private:
 
 		auto slider = Slider::create(this, menu_selector(DitebOptionsLayer::onMenuMusicSlider), MENU_SLIDER_SCALE);
 		slider->setBarVisibility(true);
+		slider->setLiveDragging(true);
 		slider->setPosition({ x, y });
 		container->addChild(slider, 6);
 		slider->setValue(audio::menuMusicVolume());
 		m_fields->menuMusicSlider = slider;
+		m_fields->lastMenuMusicThumb = slider->getValue();
 
-		this->ensureVolumeMenu(container);
-		auto percent = ui::makePercentButton(
-			m_fields->menuMusicPercent, this, menu_selector(DitebOptionsLayer::onMenuMusicPercent), 0.32f
+		auto field = ui::makePercentField(
+			m_fields->menuMusicField,
+			[this](float value) { this->onMenuMusicTyped(value); },
+			FIELD_SCALE
 		);
-		percent->setPosition({ x, y + MENU_PERCENT_OFFSET_Y });
-		m_fields->volumeMenu->addChild(percent);
+		field->setPosition({ x, y + MENU_FIELD_OFFSET_Y });
+		container->addChild(field, 7);
 	}
 
-	void buildPercentButtons(CCNode* container) {
-		auto add = [&](CCLabelBMFont* label, CCLabelBMFont*& outLabel, SEL_MenuHandler handler) {
-			if (!label || outLabel) return;
+	void buildPercentFields(CCNode* container) {
+		auto add = [&](CCLabelBMFont* label, TextInput*& outField, std::function<void(float)> apply) {
+			if (!label || outField) return;
 
 			auto halfWidth = label->getContentSize().width * label->getScale() * 0.5f;
 			auto position = toContainer(container, label, { halfWidth + 26.f, 0.f });
 
-			this->ensureVolumeMenu(container);
-
-			auto percent = ui::makePercentButton(outLabel, this, handler, 0.36f);
-			percent->setPosition(position);
-			m_fields->volumeMenu->addChild(percent);
+			auto field = ui::makePercentField(outField, std::move(apply), FIELD_SCALE);
+			field->setPosition(position);
+			container->addChild(field, 7);
 		};
 
-		add(ui::findLabel(container, "Music"), m_fields->musicPercent,
-			menu_selector(DitebOptionsLayer::onMusicPercent));
-		add(ui::findLabel(container, "SFX"), m_fields->sfxPercent,
-			menu_selector(DitebOptionsLayer::onSfxPercent));
+		add(ui::findLabel(container, "Music"), m_fields->musicField, [this](float value) {
+			this->onMusicTyped(value);
+		});
+		add(ui::findLabel(container, "SFX"), m_fields->sfxField, [this](float value) {
+			this->onSfxTyped(value);
+		});
 	}
 
-	void refreshVolumeLabels() {
-		auto gameManager = GameManager::sharedState();
-		if (!gameManager) return;
+	void setSliderValue(Slider* slider, float& lastThumb, float value) {
+		if (!slider) return;
+		slider->setValue(value);
+		// the thumb snaps to a pixel, remember where it landed so the value that was typed
+		// is not replaced by the snapped one on the next frame
+		lastThumb = slider->getValue();
+	}
 
-		if (m_fields->musicPercent) {
-			m_fields->musicPercent->setString(audio::formatPercent(gameManager->m_bgVolume).c_str());
-		}
-		if (m_fields->sfxPercent) {
-			m_fields->sfxPercent->setString(audio::formatPercent(gameManager->m_sfxVolume).c_str());
-		}
-		if (m_fields->menuMusicPercent) {
-			m_fields->menuMusicPercent->setString(audio::formatPercent(audio::menuMusicVolume()).c_str());
-		}
+	void onMusicTyped(float value) {
+		audio::setMusicVolume(value);
+		this->setSliderValue(this->m_musicSlider, m_fields->lastMusicThumb, value);
+		this->syncVolumeFields();
+	}
+
+	void onSfxTyped(float value) {
+		audio::setSfxVolume(value);
+		this->setSliderValue(this->m_sfxSlider, m_fields->lastSfxThumb, value);
+		this->syncVolumeFields();
+	}
+
+	void onMenuMusicTyped(float value) {
+		audio::setMenuMusicVolume(value);
+		this->setSliderValue(m_fields->menuMusicSlider, m_fields->lastMenuMusicThumb, value);
+		this->syncVolumeFields();
 	}
 
 	void onMenuMusicSlider(CCObject* sender) {
@@ -201,54 +256,8 @@ private:
 		auto value = thumb->getValue();
 		if (value < 0.03f) value = 0.f;
 
+		m_fields->lastMenuMusicThumb = value;
 		audio::setMenuMusicVolume(value);
-		this->refreshVolumeLabels();
-	}
-
-	void onMusicPercent(CCObject* sender) {
-		auto gameManager = GameManager::sharedState();
-		auto current = gameManager ? gameManager->m_bgVolume : 0.5f;
-
-		Ref<DitebOptionsLayer> self = this;
-		diteb::VolumeInputPopup::create(
-			"Music Volume", current,
-			[this, self](float value) {
-				audio::setMusicVolume(value);
-				if (m_musicSlider) m_musicSlider->setValue(value);
-				if (m_fields->menuMusicSlider) {
-					m_fields->menuMusicSlider->setValue(audio::menuMusicVolume());
-				}
-				this->refreshVolumeLabels();
-			}
-		)->show();
-	}
-
-	void onSfxPercent(CCObject* sender) {
-		auto gameManager = GameManager::sharedState();
-		auto current = gameManager ? gameManager->m_sfxVolume : 0.5f;
-
-		Ref<DitebOptionsLayer> self = this;
-		diteb::VolumeInputPopup::create(
-			"SFX Volume", current,
-			[this, self](float value) {
-				audio::setSfxVolume(value);
-				if (m_sfxSlider) m_sfxSlider->setValue(value);
-				this->refreshVolumeLabels();
-			}
-		)->show();
-	}
-
-	void onMenuMusicPercent(CCObject* sender) {
-		Ref<DitebOptionsLayer> self = this;
-		diteb::VolumeInputPopup::create(
-			"Menu Music Volume", audio::menuMusicVolume(),
-			[this, self](float value) {
-				audio::setMenuMusicVolume(value);
-				if (m_fields->menuMusicSlider) {
-					m_fields->menuMusicSlider->setValue(value);
-				}
-				this->refreshVolumeLabels();
-			}
-		)->show();
+		this->syncVolumeFields();
 	}
 };

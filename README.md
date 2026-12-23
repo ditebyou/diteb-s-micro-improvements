@@ -34,15 +34,17 @@ be turned on or off with a checkbox.
 
 ### Exact percentages
 
-Next to the *Music* and *SFX* titles (in the main menu settings) and next to the sliders in the
-pause menu, there is a small cyan percentage — for example `80%` or `2.3%`. Click it and type
-the exact value you want:
+Next to the *Music* and *SFX* titles (in the main menu settings) and above the sliders in the
+pause menu, there is a small cyan field with the current value — for example `80 %` or `2.3 %`.
+Click it and type straight away, no extra window:
 
 * `0` … `100`
 * decimals allowed: `2.3`, `99.9` (a comma works too: `99,9`)
-* the sliders move to the typed value right away
+* dragging a slider updates the field live, and typing updates the slider
+* the value is applied as you type, and the field is tidied up (e.g. `007.` → `7`) when you
+  click away
 
-Menu Music gets the same clickable percentage under its new slider.
+Menu Music gets the same field under its new slider.
 
 ---
 
@@ -71,7 +73,8 @@ geode build
 ```
 
 or plain CMake with `GEODE_SDK` set to your Geode SDK folder. The resulting `.geode` is in
-`build/`, or download the artifact from the GitHub Actions run.
+`build/`, or download the artifact from the GitHub Actions run (the workflow builds Windows
+only).
 
 ---
 

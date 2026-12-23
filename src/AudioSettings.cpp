@@ -15,6 +15,9 @@ namespace {
 	//! no saved value yet
 	constexpr float MENU_VOLUME_DEFAULT = -1.f;
 
+	//! true while the menu track owns the engine's music volume
+	bool s_hijacked = false;
+
 	float clamp01(float value) {
 		if (value < 0.f) return 0.f;
 		if (value > 1.f) return 1.f;
@@ -24,6 +27,30 @@ namespace {
 	std::string fileNameOf(std::string const& path) {
 		auto slash = path.find_last_of("/\\");
 		return slash == std::string::npos ? path : path.substr(slash + 1);
+	}
+
+	/// Puts the menu track on its own volume.
+	///
+	/// While a fade-in is running, `FMODAudioEngine::updateBackgroundFade` recalculates the
+	/// music volume from `m_musicVolume` every frame - so during a fade the value is stored
+	/// there, and the channel group is left alone. Outside of a fade the engine's own music
+	/// volume is kept exactly as the game wants it (the Music slider) and only the background
+	/// music channel group is set to the menu music value.
+	void applyMenuVolume(float musicVolume) {
+		auto engine = FMODAudioEngine::sharedEngine();
+		if (!engine) return;
+
+		auto wanted = diteb::audio::menuMusicVolume();
+
+		if (engine->m_musicFadeStart != 0.f) {
+			engine->m_musicVolume = wanted;
+			return;
+		}
+
+		engine->m_musicVolume = musicVolume;
+		if (engine->m_backgroundMusicChannel) {
+			engine->m_backgroundMusicChannel->setVolume(wanted);
+		}
 	}
 }
 
@@ -64,61 +91,56 @@ namespace diteb::audio {
 	void setMenuMusicVolume(float volume) {
 		volume = clamp01(volume);
 		Mod::get()->setSavedValue<float>(MENU_VOLUME_KEY, volume);
-
-		auto engine = FMODAudioEngine::sharedEngine();
-		if (!engine) return;
-
-		// The same thing `FMODAudioEngine::setBackgroundMusicVolume` does, except that this
-		// value belongs to the menu track only.
-		engine->m_musicVolume = volume;
-		engine->m_musicFadeStart = 0.f;
-		if (engine->m_backgroundMusicChannel) {
-			engine->m_backgroundMusicChannel->setVolume(volume);
-		}
+		applyMenuMusicVolume();
 	}
 
 	void applyMenuMusicVolume() {
+		auto gameManager = GameManager::sharedState();
+		auto engine = FMODAudioEngine::sharedEngine();
+		if (!gameManager || !engine) return;
 		if (!menuTrackPlaying()) return;
 
-		auto engine = FMODAudioEngine::sharedEngine();
-		if (!engine) return;
-
-		auto volume = menuMusicVolume();
-		engine->m_musicVolume = volume;
-		if (engine->m_musicFadeStart == 0.f && engine->m_backgroundMusicChannel) {
-			engine->m_backgroundMusicChannel->setVolume(volume);
-		}
+		s_hijacked = true;
+		applyMenuVolume(clamp01(gameManager->m_bgVolume));
 	}
 
 	void tickMenuMusic() {
+		auto gameManager = GameManager::sharedState();
 		auto engine = FMODAudioEngine::sharedEngine();
-		if (!engine) return;
+		if (!gameManager || !engine) return;
 
-		// while the menu track is playing, the engine's music volume belongs to the
-		// Menu Music slider. Everywhere else it belongs to the game again.
-		static bool hijacked = false;
+		auto musicVolume = clamp01(gameManager->m_bgVolume);
 
-		if (menuTrackPlaying()) {
-			hijacked = true;
-
-			auto wanted = menuMusicVolume();
-			engine->m_musicVolume = wanted;
-
-			// a running fade-in calculates its own curve from `m_musicVolume`, so the
-			// channel is left alone until the fade is over
-			if (engine->m_musicFadeStart == 0.f && engine->m_backgroundMusicChannel) {
-				engine->m_backgroundMusicChannel->setVolume(wanted);
+		if (!menuTrackPlaying()) {
+			// level songs, song previews, the map: the engine belongs to the game again
+			if (s_hijacked) {
+				s_hijacked = false;
+				engine->setBackgroundMusicVolume(musicVolume);
 			}
 			return;
 		}
 
-		if (hijacked) {
-			hijacked = false;
-			if (auto gameManager = GameManager::sharedState()) {
-				// hand the audio engine back to the Music volume (level songs, previews...)
-				engine->m_musicVolume = gameManager->m_bgVolume;
-			}
+		s_hijacked = true;
+		applyMenuVolume(musicVolume);
+	}
+
+	void resetMusicVolume() {
+		auto gameManager = GameManager::sharedState();
+		auto engine = FMODAudioEngine::sharedEngine();
+		if (!gameManager || !engine) return;
+
+		s_hijacked = false;
+		auto musicVolume = clamp01(gameManager->m_bgVolume);
+
+		// never cut a running fade short - it recalculates the volume from this value anyway
+		if (engine->m_musicFadeStart != 0.f) {
+			engine->m_musicVolume = musicVolume;
+			return;
 		}
+
+		// the very same thing the game does - this is what makes sure a level song always
+		// starts with the Music volume, no matter what the menu was doing before
+		engine->setBackgroundMusicVolume(musicVolume);
 	}
 
 	void ensureMenuMusicEnabled() {

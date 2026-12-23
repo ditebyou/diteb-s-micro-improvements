@@ -1,0 +1,142 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091",
+		"android": "2.2091",
+		"mac": "2.2091",
+		"ios": "2.2091"
+	},
+	"id": "diteb.micro-improvements",
+	"name": "Diteb's Micro Improvements",
+	"version": "v1.0.0",
+	"developer": "Diteb",
+	"description": "Pause Stats (ported) plus a real Menu Music slider and precise percentage inputs for every volume.",
+	"tags": [
+		"interface",
+		"utility",
+		"offline",
+		"customization"
+	],
+	"settings": {
+		"enable_pause_stats": {
+			"type": "bool",
+			"default": true,
+			"name": "Pause Stats",
+			"description": "Show the level stats in the pause menu (ported from Pause Stats by XJotaBeLikeX)."
+		},
+		"enable_audio_controls": {
+			"type": "bool",
+			"default": true,
+			"name": "Audio Controls",
+			"description": "Menu Music slider + percentage inputs for Music, SFX and Menu Music."
+		},
+		"show_attempts": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Attempts"
+		},
+		"show_jumps": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Jumps"
+		},
+		"show_completions": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Completions"
+		},
+		"show_object_count": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Object Count",
+			"description": "The object count can be inaccurate on very large or complex levels."
+		},
+		"show_checkpoints": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Checkpoints",
+			"description": "How many checkpoints a platformer level has."
+		},
+		"show_next_key": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Next Key Progress",
+			"description": "How many orbs are left until the next secret key (one key per 500 orbs)."
+		},
+		"show_device": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Device"
+		},
+		"show_gamemode": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Gamemode"
+		},
+		"show_level_id": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Level ID"
+		},
+		"show_song_id": {
+			"type": "bool",
+			"default": true,
+			"name": "Show Song ID"
+		},
+		"stats_horizontal": {
+			"type": "bool",
+			"default": false,
+			"name": "Horizontal Layout"
+		},
+		"stats_x": {
+			"type": "float",
+			"default": 42,
+			"min": 0,
+			"max": 800,
+			"name": "X Position",
+			"control": {
+				"slider": true
+			}
+		},
+		"stats_y": {
+			"type": "float",
+			"default": 290,
+			"min": 0,
+			"max": 600,
+			"name": "Y Position",
+			"control": {
+				"slider": true
+			}
+		},
+		"stats_spacing": {
+			"type": "float",
+			"default": 31,
+			"min": 10,
+			"max": 80,
+			"name": "Stats Spacing",
+			"control": {
+				"slider": true
+			}
+		},
+		"stats_scale": {
+			"type": "float",
+			"default": 0.7,
+			"min": 0.5,
+			"max": 2,
+			"name": "Stats Size",
+			"control": {
+				"slider": true
+			}
+		},
+		"text_opacity": {
+			"type": "float",
+			"default": 1,
+			"min": 0.1,
+			"max": 1,
+			"name": "Text Opacity",
+			"control": {
+				"slider": true
+			}
+		}
+	}
+}

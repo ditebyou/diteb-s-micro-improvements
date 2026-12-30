@@ -24,6 +24,9 @@ jobs:
       - name: Setup Geode SDK
         shell: bash
         run: |
+          set -o pipefail
+          (
+          set -x
           mkdir -p "$GITHUB_WORKSPACE/cli-profile/geode/mods"
           geode profile add --name GithubActions "$GITHUB_WORKSPACE/cli-profile/GeometryDash.exe" win
 
@@ -35,6 +38,7 @@ jobs:
           echo "Using Geode SDK $VERSION"
           geode sdk update "$VERSION"
           geode sdk install-binaries --platform win --version "$VERSION"
+          ) 2>&1 | tee setup.log
 
       - name: Configure
         shell: bash
@@ -61,18 +65,20 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          for file in configure.log build.log; do
+          for file in setup.log configure.log build.log; do
             if [ -f "$file" ]; then
               grep -nE "error:" "$file" | head -25 | while IFS= read -r line; do
                 echo "::error file=$file::$(printf '%s' "$line" | head -c 900)"
               done
             fi
           done
-          if [ -f build.log ]; then
-            tail -30 build.log | while IFS= read -r line; do
-              echo "::error ::TAIL $(printf '%s' "$line" | head -c 900)"
-            done
-          fi
+          for file in setup.log configure.log build.log; do
+            if [ -f "$file" ]; then
+              tail -12 "$file" | while IFS= read -r line; do
+                echo "::error ::$file TAIL $(printf '%s' "$line" | head -c 900)"
+              done
+            fi
+          done
 
       - name: Package
         if: success()

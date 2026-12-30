@@ -16,13 +16,74 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build the mod
-        id: build
-        uses: geode-sdk/build-geode-mod@main
+      - name: Setup CLI
+        uses: geode-sdk/cli/.github/actions/setup@main
         with:
-          combine: true
+          version: latest
+
+      - name: Setup Geode SDK
+        shell: bash
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/cli-profile/geode/mods"
+          geode profile add --name GithubActions "$GITHUB_WORKSPACE/cli-profile/GeometryDash.exe" win
+
+          geode sdk install "$GITHUB_WORKSPACE/geode-sdk-clone"
+          echo "GEODE_SDK=$GITHUB_WORKSPACE/geode-sdk-clone" >> $GITHUB_ENV
+          echo "CPM_SOURCE_CACHE=$GITHUB_WORKSPACE/cpm-cache" >> $GITHUB_ENV
+
+          VERSION=$(jq -r '.geode' mod.json)
+          echo "Using Geode SDK $VERSION"
+          geode sdk update "$VERSION"
+          geode sdk install-binaries --platform win --version "$VERSION"
+
+      - name: Configure
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+            -DGEODE_CODEGEN_CMAKE_ARGS="-DCMAKE_C_COMPILER=clang;-DCMAKE_CXX_COMPILER=clang++;-G Ninja" \
+            -G Ninja \
+            -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
+            -DGEODE_DONT_INSTALL_MODS=ON \
+            -DGEODE_TARGET_PLATFORM=Win64 2>&1 | tee configure.log
+
+      - name: Build
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel 2>&1 | tee build.log
+
+      # so the compiler errors show up in the checks API even when the log download is blocked
+      - name: Annotate errors
+        if: failure()
+        shell: bash
+        run: |
+          for file in configure.log build.log; do
+            if [ -f "$file" ]; then
+              grep -nE "error:" "$file" | head -25 | while IFS= read -r line; do
+                echo "::error file=$file::$(printf '%s' "$line" | head -c 900)"
+              done
+            fi
+          done
+          if [ -f build.log ]; then
+            tail -30 build.log | while IFS= read -r line; do
+              echo "::error ::TAIL $(printf '%s' "$line" | head -c 900)"
+            done
+          fi
+
+      - name: Package
+        if: success()
+        shell: bash
+        run: |
+          mkdir -p output
+          find build -name "*.geode" -exec cp {} output/ \;
+          ls -la output
 
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: diteb.micro-improvements-windows
-          path: ${{ steps.build.outputs.build-output }}
+          path: output/

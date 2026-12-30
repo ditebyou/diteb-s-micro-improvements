@@ -13,7 +13,7 @@ using namespace geode::prelude;
 using namespace diteb;
 
 namespace {
-	constexpr float FIELD_SCALE = 0.4f;
+	constexpr float FIELD_SCALE = 0.32f;
 	constexpr float FIELD_OFFSET_Y = 18.f;
 	constexpr float THUMB_EPSILON = 0.0005f;
 }
@@ -42,6 +42,7 @@ public:
 
 		if (!Mod::get()->getSettingValue<bool>("enable_audio_controls")) return;
 
+		this->setupVanillaSliders();
 		this->buildPercentFields();
 		this->syncVolumeFields();
 		this->scheduleUpdate();
@@ -68,6 +69,19 @@ public:
 	}
 
 private:
+	/// The game only reports the final value of a drag by default - with live dragging it
+	/// reports every step, which is what keeps the percentage fields in sync.
+	void setupVanillaSliders() {
+		if (this->m_musicSlider) {
+			this->m_musicSlider->setLiveDragging(true);
+			m_fields->lastMusicThumb = this->m_musicSlider->getValue();
+		}
+		if (this->m_sfxSlider) {
+			this->m_sfxSlider->setLiveDragging(true);
+			m_fields->lastSfxThumb = this->m_sfxSlider->getValue();
+		}
+	}
+
 	template <class Setter>
 	void followSlider(Slider* slider, float& lastThumb, Setter setter) {
 		if (!slider) return;

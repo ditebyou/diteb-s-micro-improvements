@@ -14,8 +14,18 @@ using namespace diteb;
 
 namespace {
 	bool audioControlsEnabled() {
-		return Mod::get()->getSettingValue<bool>("enable_audio_controls");
+		return diteb::audio::enabled();
 	}
+}
+
+/// The engine hook runs every frame, so the setting is cached instead of being read there.
+$on_mod(Loaded) {
+	diteb::audio::setEnabled(Mod::get()->getSettingValue<bool>("enable_audio_controls"));
+	listenForSettingChanges<bool>(
+		"enable_audio_controls",
+		[](bool value) { diteb::audio::setEnabled(value); },
+		Mod::get()
+	);
 }
 
 /**
@@ -60,8 +70,8 @@ class $modify(DitebPlayLayer, PlayLayer) {
 
 		PlayLayer::onEnter();
 
-		// the level song may have been started by the base call, so the volume is set again
-		// right after it
+		// the level song may be started by the base call - make sure the engine is on the
+		// Music volume afterwards as well
 		if (enabled) {
 			audio::resetMusicVolume();
 		}

@@ -13,7 +13,8 @@
 using namespace geode::prelude;
 
 namespace {
-	constexpr float FIELD_WIDTH = 58.f;
+	//! wide enough for "100.00" at the scales the layers use
+	constexpr float FIELD_WIDTH = 112.f;
 
 	void collectChildren(CCNode* root, std::function<void(CCNode*)> const& visitor) {
 		if (!root) return;
@@ -136,12 +137,20 @@ namespace diteb::ui {
 
 	void syncPercentField(TextInput* input, float value) {
 		if (!input) return;
-		// never fight the player while they are typing
-		if (input->isFocused()) return;
 
 		auto text = audio::formatPercentNumber(value);
-		if (input->getString() != text) {
-			input->setString(text);
+		auto current = input->getString();
+		if (current == text) return;
+
+		// The text already means this value (the player typed "2.3" and the canonical form is
+		// "2.30") - leave it alone while it is being edited, but follow any other source (a
+		// dragged slider) even then.
+		float parsed = 0.f;
+		if (input->isFocused() && audio::parsePercent(current, parsed) &&
+			std::fabs(parsed - value) <= 0.00005f) {
+			return;
 		}
+
+		input->setString(text);
 	}
 }

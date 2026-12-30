@@ -44,22 +44,42 @@ namespace {
 		return value;
 	}
 
-	int getObjectCount(GJGameLevel* level, PlayLayer* playLayer) {
-		if (playLayer && playLayer->m_objects && playLayer->m_objects->count() > 0) {
-			return static_cast<int>(playLayer->m_objects->count());
+	//! Counting the checkpoints means walking every object of the level, which is far too much
+	//! work to repeat on every pause in an object heavy level - it is done once per level.
+	struct LevelCounts {
+		PlayLayer* playLayer = nullptr;
+		int objects = 0;
+		int checkpoints = 0;
+	};
+
+	LevelCounts& levelCounts(PlayLayer* playLayer) {
+		static LevelCounts counts;
+
+		if (!playLayer) return counts;
+		if (counts.playLayer == playLayer) return counts;
+
+		counts.playLayer = playLayer;
+		counts.objects = 0;
+		counts.checkpoints = 0;
+
+		if (playLayer->m_objects) {
+			counts.objects = static_cast<int>(playLayer->m_objects->count());
+			for (auto object : CCArrayExt<GameObject>(playLayer->m_objects)) {
+				if (object && object->m_objectID == 2063) counts.checkpoints++;
+			}
 		}
+		return counts;
+	}
+
+	int getObjectCount(GJGameLevel* level, PlayLayer* playLayer) {
+		auto count = levelCounts(playLayer).objects;
+		if (count > 0) return count;
 		if (level) return static_cast<int>(level->m_objectCount);
 		return 0;
 	}
 
 	int getPlatformerCheckpointCount(PlayLayer* playLayer) {
-		if (!playLayer || !playLayer->m_objects) return 0;
-
-		int count = 0;
-		for (auto object : CCArrayExt<GameObject>(playLayer->m_objects)) {
-			if (object && object->m_objectID == 2063) count++;
-		}
-		return count;
+		return levelCounts(playLayer).checkpoints;
 	}
 
 	//! one secret key is awarded for every 500 collected orbs (stat "22")
@@ -117,9 +137,14 @@ class $modify(DitebPauseStatsPlayLayer, PlayLayer) {
 
 	void onEnter() {
 		PlayLayer::onEnter();
+
 		if (m_level) {
 			m_fields->cachedBaseKey = computeLevelStatsKey(m_level);
 		}
+
+		// warm the object / checkpoint counts once per level, so opening the pause menu never
+		// has to walk every object of an object heavy level
+		levelCounts(this);
 	}
 
 	void levelComplete() {

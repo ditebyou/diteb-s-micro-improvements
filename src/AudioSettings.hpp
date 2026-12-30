@@ -22,6 +22,11 @@ namespace diteb::audio {
 	/// after the Music slider changed).
 	void applyMenuMusicVolume();
 
+	/// Cached "Audio Controls" setting. The engine hook runs every frame, so reading the
+	/// setting there would be needless work - the value is pushed in when it changes instead.
+	void setEnabled(bool value);
+	bool enabled();
+
 	/// Called every frame from the audio engine: keeps the menu track on its own volume
 	/// while it plays, and hands the engine back to the Music volume everywhere else.
 	void tickMenuMusic();
@@ -41,10 +46,11 @@ namespace diteb::audio {
 	void setMusicVolume(float volume);
 	void setSfxVolume(float volume);
 
-	/// "80%", "2.3%", "99.9%" — used for the little fields next to the sliders.
+	/// "80.00%", "2.35%" — used for the little fields next to the sliders.
 	std::string formatPercent(float volume);
 
 	/// Same as above without the percent sign, for the text of the input field.
+	/// Two decimals, so tenths of a percent can be typed exactly ("2.35").
 	std::string formatPercentNumber(float volume);
 
 	/// Parses "80", "2.3", "99,9", " 55 % " -> 0..1. Returns false when it is not a number.

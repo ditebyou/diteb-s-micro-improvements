@@ -24,7 +24,7 @@ namespace {
 	constexpr float MENU_SLIDER_OFFSET_Y = -8.f;
 	constexpr float MENU_TITLE_OFFSET_Y = 19.f;
 	constexpr float MENU_FIELD_OFFSET_Y = -20.f;
-	constexpr float FIELD_SCALE = 0.4f;
+	constexpr float FIELD_SCALE = 0.32f;
 	//! a thumb that moved less than this is not considered moved (pixel quantisation)
 	constexpr float THUMB_EPSILON = 0.0005f;
 }
@@ -62,6 +62,7 @@ public:
 		auto container = this->m_mainLayer ? static_cast<CCNode*>(this->m_mainLayer)
 										   : static_cast<CCNode*>(this);
 
+		this->setupVanillaSliders();
 		this->buildMenuMusic(container);
 		this->buildPercentFields(container);
 		this->syncVolumeFields();
@@ -91,6 +92,20 @@ public:
 	}
 
 private:
+	/// Two things happen here: the game is told to report every step of a drag (by default it
+	/// only reports the final value, which is why the percentages used to lag behind), and the
+	/// remembered thumb positions are seeded so opening the layer does not "correct" anything.
+	void setupVanillaSliders() {
+		if (this->m_musicSlider) {
+			this->m_musicSlider->setLiveDragging(true);
+			m_fields->lastMusicThumb = this->m_musicSlider->getValue();
+		}
+		if (this->m_sfxSlider) {
+			this->m_sfxSlider->setLiveDragging(true);
+			m_fields->lastSfxThumb = this->m_sfxSlider->getValue();
+		}
+	}
+
 	//! world position of a node / node + offset, expressed in `container`'s coordinate space
 	CCPoint toContainer(CCNode* container, CCNode* node, CCPoint const& offset = { 0.f, 0.f }) {
 		if (!node) return { 0.f, 0.f };

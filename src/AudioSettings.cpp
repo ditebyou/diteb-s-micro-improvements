@@ -17,6 +17,8 @@ namespace {
 
 	//! true while the menu track owns the engine's music volume
 	bool s_hijacked = false;
+	//! cached "Audio Controls" setting, see `diteb::audio::setEnabled`
+	bool s_enabled = true;
 
 	float clamp01(float value) {
 		if (value < 0.f) return 0.f;
@@ -104,7 +106,18 @@ namespace diteb::audio {
 		applyMenuVolume(clamp01(gameManager->m_bgVolume));
 	}
 
+	void setEnabled(bool value) {
+		s_enabled = value;
+	}
+
+	bool enabled() {
+		return s_enabled;
+	}
+
 	void tickMenuMusic() {
+		// the cheapest possible bail-out: this runs on every single frame
+		if (!s_enabled) return;
+
 		auto gameManager = GameManager::sharedState();
 		auto engine = FMODAudioEngine::sharedEngine();
 		if (!gameManager || !engine) return;
@@ -183,11 +196,10 @@ namespace diteb::audio {
 	}
 
 	std::string formatPercentNumber(float volume) {
-		auto tenths = static_cast<int>(std::lround(clamp01(volume) * 1000.f));
-		if (tenths % 10 == 0) {
-			return fmt::format("{}", tenths / 10);
-		}
-		return fmt::format("{}.{}", tenths / 10, tenths % 10);
+		// two decimals, always: the field shows "80.00" and "2.35", so the precision is
+		// obvious and a slider drag never looks like it stopped updating
+		auto hundredths = static_cast<int>(std::lround(clamp01(volume) * 10000.f));
+		return fmt::format("{}.{:02d}", hundredths / 100, hundredths % 100);
 	}
 
 	bool parsePercent(std::string const& text, float& out) {

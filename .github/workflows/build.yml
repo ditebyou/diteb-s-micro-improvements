@@ -60,25 +60,42 @@ jobs:
           set -o pipefail
           cmake --build build --config Release --parallel 2>&1 | tee build.log
 
-      # so the compiler errors show up in the checks API even when the log download is blocked
+      # the log download API is not reachable from everywhere, so the errors are pushed out as
+      # annotations and as a PR comment instead
       - name: Annotate errors
         if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          summary=""
           for file in setup.log configure.log build.log; do
             if [ -f "$file" ]; then
-              grep -nE "error:" "$file" | head -25 | while IFS= read -r line; do
-                echo "::error file=$file::$(printf '%s' "$line" | head -c 900)"
+              summary="${summary}
+=== $file ===
+$(tail -40 "$file")"
+              grep -nE "error:" "$file" | head -20 | while IFS= read -r line; do
+                echo "::error::$file: $(printf '%s' "$line" | head -c 900)"
               done
             fi
           done
-          for file in setup.log configure.log build.log; do
-            if [ -f "$file" ]; then
-              tail -12 "$file" | while IFS= read -r line; do
-                echo "::error ::$file TAIL $(printf '%s' "$line" | head -c 900)"
-              done
-            fi
+
+          printf '%s' "$summary" | tail -c 900 | while IFS= read -r line; do
+            echo "::error::tail: $(printf '%s' "$line" | head -c 900)"
           done
+
+          if [ -n "$summary" ]; then
+            {
+              echo "Build log tail (automated comment):"
+              echo '```'
+              printf '%s' "$summary"
+              echo '```'
+            } > comment.md
+            NUMBER=$(gh pr list --head "$GITHUB_REF_NAME" --json number --jq '.[0].number' || true)
+            if [ -n "$NUMBER" ]; then
+              gh pr comment "$NUMBER" --body-file comment.md || true
+            fi
+          fi
 
       - name: Package
         if: success()

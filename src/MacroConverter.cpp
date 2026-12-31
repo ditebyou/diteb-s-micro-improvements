@@ -59,7 +59,20 @@ namespace diteb::macro {
 	}
 
 	asp::fs::Path inputDir() {
+		auto custom = Mod::get()->getSettingValue<std::string>("macro_input_dir");
+		if (!custom.empty()) {
+			asp::fs::Path path(custom);
+			if (asp::fs::exists(path)) return path;
+		}
 		return Mod::get()->getSaveDir() / INPUT_FOLDER;
+	}
+
+	void setInputDir(std::string const& path) {
+		Mod::get()->setSettingValue<std::string>("macro_input_dir", path);
+	}
+
+	void clearInputDir() {
+		Mod::get()->setSettingValue<std::string>("macro_input_dir", std::string {});
 	}
 
 	asp::fs::Path outputDir() {
@@ -80,9 +93,17 @@ namespace diteb::macro {
 	}
 
 	std::vector<asp::fs::Path> listAmlFiles() {
+		return listAmlFilesIn(inputDir());
+	}
+
+	bool hasFreshOutput(asp::fs::Path const& amlPath) {
+		return !needsConversion(amlPath);
+	}
+
+	std::vector<asp::fs::Path> listAmlFilesIn(asp::fs::Path const& dir) {
 		std::vector<asp::fs::Path> files;
 
-		auto listing = asp::fs::iterDir(inputDir());
+		auto listing = asp::fs::iterDir(dir);
 		if (!listing.isOk()) return files;
 
 		auto iterator = std::move(listing).unwrap();

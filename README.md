@@ -43,7 +43,9 @@ pause menu, there is a small cyan field with the current value - for example `80
 
 * `0` ... `100`, **two decimals**: `2.35`, `99.90` (a comma works too: `99,9`)
 * dragging a slider updates the field live - for every step of the drag, not just the release -
-  and typing moves the slider to the typed value
+  and typing moves the slider to the typed value. The drag itself is reported by the
+  `SliderTouchLogic` hook, so the field follows the thumb in *every* layer (main menu settings
+  and pause menu) and not only where the game happens to call the slider handler
 * the value is applied as you type, and the field is tidied up (e.g. `007.` -> `7.00`) when you
   click away
 
@@ -51,18 +53,27 @@ Menu Music gets the same field under its new slider.
 
 ### AML to CML converter
 
-The pause menu gets an **AML to CML** button that opens the converter window. It lists every
-`.aml` file from the mod folder and converts them to the xdBot `.cml` format:
+The pause menu gets an **AML to CML** button. The window it opens **belongs to the pause menu**:
+it is drawn over it, it moves with it, Escape closes the window (not the level) and the window
+is simply gone once the level is resumed - no loose popup on top of the game.
 
-* **Convert** next to a file converts just that one and reports its TPS, clicks and events,
-* **Convert All** converts the whole list and shows the first error if something fails,
-* **Refresh** re-scans the folder, so files can be added while the game is running.
+It is styled like the web version of the converter: dark cards, a dashed drop zone, one row per
+macro:
+
+* **Open files** - Windows file picker, `.aml` filter, several files at once are fine. The
+  folder the files came from is **remembered**, so the next time the window opens it lists the
+  `.aml` files of that folder directly, without browsing again.
+* **Folder** - opens the macro folder in Explorer.
+* **Settings** - a collapsible panel with frame offset, clean releases and the macro author
+  (the same settings as in the mod settings page, changeable right there).
+* a row per macro: click it to convert just that one, the row shows `new` / `converted`,
+* **Convert all** converts the whole list and shows the first error if something fails.
 
 Folders (the full path is shown in the window and logged on start):
 
 | Folder | What for |
 | --- | --- |
-| `<save dir of the mod>/aml` | drop the `.aml` macros here |
+| the folder chosen with **Open files**, or `<save dir of the mod>/aml` by default | the `.aml` macros are read from here |
 | `<save dir of the mod>/output` | the converted `.cml` files are written here |
 
 With **Auto-convert on start** enabled, files whose `.cml` is missing or older are converted as
@@ -70,18 +81,35 @@ soon as the game starts and the result shows up as a notification in the main me
 conversion settings are the same as in the standalone mod: frame offset (`+1` matches xdBot
 recording), removing orphan releases, and the macro author.
 
+### A tidier pause menu
+
+The vanilla side buttons of the pause menu can be hidden one by one (mod settings -> *Pause
+Menu Buttons*):
+
+| Column | Button |
+| --- | --- |
+| left, top-down | deaths (skull), markers (X), level comments, quests (scroll) |
+| right | the eye (hide UI) and the options gear |
+
+Hiding a button **does not leave a hole**: the remaining buttons of that column - the vanilla
+ones and the ones other mods put there - move up to fill the gap, keeping the original spacing
+and top position.
+
 ---
 
 ## Settings
 
-Everything from the original Pause Stats is in the mod settings (Geode mod list -> settings),
-plus:
+The settings page is split into sections (*Audio*, *Pause Stats*, *Pause Menu Buttons*, *AML to
+CML Converter*, *Converter Button*), so it is no longer one long flat list:
 
 | Setting | What it does |
 | --- | --- |
+| `Volume Controls` | turn the Menu Music slider + percentage inputs on/off |
 | `Pause Stats` | turn the ported pause menu stats on/off |
-| `Audio Controls` | turn the Menu Music slider + percentage inputs on/off |
+| `Hide Vanilla Side Buttons` | master switch for the pause menu button toggles |
+| `Left 1 ... Left 4` / `Right - Eye` / `Right - Options` | which vanilla side buttons to hide |
 | `AML to CML Converter` | show the converter button in the pause menu |
+| `Macro Folder` | folder the converter reads from (filled in by **Open files**) |
 | `Button X` / `Button Y` / `Button scale` | where the converter button sits in the pause menu |
 | `Auto-convert on start` | convert new `.aml` files when the game launches |
 | `Frame offset` | frames added to every input (`+1` matches xdBot recording) |

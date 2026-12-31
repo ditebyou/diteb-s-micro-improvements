@@ -2,11 +2,15 @@
 
 #include "AudioSettings.hpp"
 
+#include <Geode/binding/CCDrawNode.hpp>
 #include <Geode/binding/CCMenuItemToggler.hpp>
+#include <Geode/ui/NineSlice.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -35,6 +39,14 @@ namespace {
 		auto end = text.find_last_not_of(' ');
 		return text.substr(begin, end - begin + 1);
 	}
+
+	struct DragListener {
+		WeakRef<CCObject> owner;
+		std::function<void()> callback;
+	};
+
+	std::unordered_map<int, DragListener> g_dragListeners;
+	int g_nextDragListener = 1;
 }
 
 namespace diteb::ui {
@@ -152,5 +164,106 @@ namespace diteb::ui {
 		}
 
 		input->setString(text);
+	}
+
+	int addVolumeDragListener(CCObject* owner, std::function<void()> listener) {
+		auto id = g_nextDragListener++;
+		g_dragListeners.emplace(id, DragListener { WeakRef<CCObject>(owner), std::move(listener) });
+		return id;
+	}
+
+	void removeVolumeDragListener(int id) {
+		g_dragListeners.erase(id);
+	}
+
+	void notifyVolumeDrag() {
+		if (g_dragListeners.empty()) return;
+
+		std::vector<int> ids;
+		ids.reserve(g_dragListeners.size());
+		for (auto& [id, listener] : g_dragListeners) {
+			ids.push_back(id);
+		}
+
+		std::vector<int> dead;
+		for (auto id : ids) {
+			auto it = g_dragListeners.find(id);
+			if (it == g_dragListeners.end()) continue;
+
+			if (!it->second.owner.valid()) {
+				dead.push_back(id);
+				continue;
+			}
+			// the listener may add or remove other listeners, so copy it before running it
+			auto callback = it->second.callback;
+			if (callback) callback();
+		}
+
+		for (auto id : dead) {
+			g_dragListeners.erase(id);
+		}
+	}
+
+	CCNode* makeDashedCard(CCSize size, ccColor3B fill, ccColor4B border, unsigned char fillOpacity) {
+		auto node = CCNode::create();
+		node->setContentSize(size);
+		node->setAnchorPoint({ 0.f, 0.f });
+
+		if (auto bg = NineSlice::createWithSpriteFrameName("square02b_001.png")) {
+			bg->setContentSize(size);
+			bg->setAnchorPoint({ 0.f, 0.f });
+			bg->setPosition({ 0.f, 0.f });
+			bg->setColor(fill);
+			bg->setOpacity(fillOpacity);
+			node->addChild(bg, -1);
+		}
+
+		auto draw = CCDrawNode::create();
+		if (!draw) return node;
+
+		draw->setAnchorPoint({ 0.f, 0.f });
+		draw->setPosition({ 0.f, 0.f });
+		node->addChild(draw, 1);
+
+		ccColor4F color {
+			border.r / 255.f, border.g / 255.f, border.b / 255.f, border.a / 255.f
+		};
+
+		constexpr float DASH = 7.f;
+		constexpr float GAP = 5.f;
+		constexpr float THICKNESS = 1.4f;
+
+		auto dashes = [&](CCPoint from, CCPoint to) {
+			auto delta = to - from;
+			auto length = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+			if (length <= 0.f) return;
+
+			auto step = DASH + GAP;
+			for (float at = 0.f; at < length; at += step) {
+				auto end = std::min(at + DASH, length);
+				auto a = from + delta * (at / length);
+				auto b = from + delta * (end / length);
+				draw->drawSegment(a, b, THICKNESS * 0.5f, color);
+			}
+		};
+
+		dashes({ 0.f, 0.f }, { size.width, 0.f });
+		dashes({ size.width, 0.f }, { size.width, size.height });
+		dashes({ size.width, size.height }, { 0.f, size.height });
+		dashes({ 0.f, size.height }, { 0.f, 0.f });
+
+		return node;
+	}
+
+	CCLabelBMFont* makeLabel(
+		CCNode* parent, std::string const& text, float scale, ccColor3B color, CCPoint position
+	) {
+		auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
+		if (!label) return nullptr;
+		label->setScale(scale);
+		label->setColor(color);
+		label->setPosition(position);
+		if (parent) parent->addChild(label);
+		return label;
 	}
 }

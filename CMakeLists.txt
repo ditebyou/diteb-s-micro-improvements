@@ -10,7 +10,7 @@ else()
 	message(STATUS "Found Geode: $ENV{GEODE_SDK}")
 endif()
 
-project(microimprovements VERSION 1.0.0)
+project(microimprovements VERSION 1.1.0)
 
 file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS src/*.cpp)
 

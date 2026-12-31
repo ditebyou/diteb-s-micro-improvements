@@ -1,26 +1,47 @@
 #include "MacroConverterPopup.hpp"
 
 #include "MacroConverter.hpp"
+#include "UIHelpers.hpp"
 
+#include <Geode/binding/CCMenuItemToggler.hpp>
 #include <Geode/binding/FLAlertLayer.hpp>
 #include <Geode/ui/NineSlice.hpp>
+#include <Geode/utils/async.hpp>
+#include <Geode/utils/file.hpp>
 
 #include <algorithm>
 #include <charconv>
+#include <cstdlib>
 #include <exception>
 #include <string>
 
 using namespace geode::prelude;
 
 namespace {
-	constexpr float POPUP_WIDTH = 460.f;
-	constexpr float POPUP_HEIGHT = 280.f;
-	constexpr float LIST_WIDTH = 404.f;
-	constexpr float LIST_HEIGHT = 104.f;
-	constexpr float ROW_WIDTH = 392.f;
-	constexpr float ROW_HEIGHT = 30.f;
+	constexpr float WIDTH = 460.f;
+	constexpr float HEIGHT = 290.f;
+	constexpr float PAD = 18.f;
+	constexpr float CENTER = WIDTH / 2.f;
+
+	constexpr float CARD_HEIGHT = 56.f;
+	constexpr float CARD_BOTTOM = 178.f;
+
+	constexpr float BUTTONS_Y = 150.f;
+
+	constexpr float LIST_WIDTH = WIDTH - PAD * 2.f;
+	constexpr float LIST_BOTTOM = 68.f;
+	constexpr float LIST_HEIGHT = 74.f;
+
+	constexpr float FOOTER_Y = 44.f;
+
+	constexpr float ROW_HEIGHT = 26.f;
 	constexpr float ROW_GAP = 4.f;
-	constexpr float CENTER_X = POPUP_WIDTH / 2.f;
+
+	ccColor3B const TEXT { 242, 244, 250 };
+	ccColor3B const MUTED { 146, 162, 194 };
+	ccColor3B const ACCENT { 120, 240, 255 };
+	ccColor3B const GOOD { 130, 226, 150 };
+	ccColor3B const BAD { 240, 140, 140 };
 
 	std::string formatTps(double value) {
 		char buffer[64];
@@ -28,29 +49,26 @@ namespace {
 		return std::string(buffer, result.ptr);
 	}
 
-	std::string shortName(asp::fs::Path const& path, size_t maxLength = 40) {
+	std::string fileNameOf(asp::fs::Path const& path) {
 		auto full = path.string();
+		auto slash = full.find_last_of("/\\");
+		return slash == std::string::npos ? full : full.substr(slash + 1);
+	}
+
+	std::string shortName(std::string const& full, size_t maxLength = 34) {
 		auto slash = full.find_last_of("/\\");
 		auto text = slash == std::string::npos ? full : full.substr(slash + 1);
 		if (text.size() <= maxLength) return text;
 		return text.substr(0, maxLength - 3) + "...";
 	}
 
-	void showAlert(std::string const& title, std::string const& text) {
-		FLAlertLayer::create(title.c_str(), text, "OK")->show();
+	std::string shortPath(std::string const& full, size_t maxLength = 58) {
+		if (full.size() <= maxLength) return full;
+		return "..." + full.substr(full.size() - (maxLength - 3));
 	}
 
-	CCLabelBMFont* addLabel(
-		CCNode* parent, std::string const& id, std::string const& text, float scale,
-		ccColor3B color, cocos2d::CCPoint position
-	) {
-		auto label = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
-		label->setID(id);
-		label->setScale(scale);
-		label->setColor(color);
-		label->setPosition(position);
-		parent->addChild(label);
-		return label;
+	void showAlert(std::string const& title, std::string const& text) {
+		FLAlertLayer::create(title.c_str(), text, "OK")->show();
 	}
 }
 
@@ -65,153 +83,379 @@ namespace diteb {
 		return nullptr;
 	}
 
+	void MacroConverterPopup::showIn(CCNode* parent) {
+		if (!parent) return;
+
+		m_parentLayer = WeakRef<CCNode>(parent);
+
+		// the pause menu reacts to Escape by resuming the level - while the window is open,
+		// Escape belongs to the window
+		if (auto layer = typeinfo_cast<CCLayer*>(parent)) {
+			layer->setKeypadEnabled(false);
+		}
+
+		parent->addChild(this, 1000);
+
+		if (m_mainLayer) {
+			m_mainLayer->setScale(0.8f);
+			m_mainLayer->runAction(
+				CCEaseBackOut::create(CCScaleTo::create(0.22f, 1.f))
+			);
+		}
+	}
+
+	void MacroConverterPopup::onClose(CCObject* sender) {
+		if (auto parent = m_parentLayer.lock()) {
+			if (auto layer = typeinfo_cast<CCLayer*>(parent.data())) {
+				layer->setKeypadEnabled(true);
+			}
+		}
+		Popup::onClose(sender);
+	}
+
 	bool MacroConverterPopup::init() {
-		if (!Popup::init(POPUP_WIDTH, POPUP_HEIGHT, "GJ_square01.png")) return false;
+		if (!Popup::init(WIDTH, HEIGHT, "GJ_square01.png")) return false;
 
 		this->setID("aml-to-cml-popup"_spr);
 		this->setTitle("AML to CML");
 
+		if (m_bgSprite) {
+			m_bgSprite->setColor({ 18, 24, 40 });
+		}
+
 		macro::ensureDirs();
 
-		addLabel(
-			m_mainLayer, "hint-label"_spr,
-			"Drop .aml files into the mod folder, then convert them here", 0.38f,
-			{ 190, 196, 214 }, { CENTER_X, 205.f }
+		ui::makeLabel(m_mainLayer, "AmeliaBot .aml files to xdBot .cml macros", 0.28f, MUTED, {
+			CENTER, HEIGHT - 44.f
+		});
+
+		// ---- drop zone (like the web version) ----------------------------------------------
+		auto card = ui::makeDashedCard({ LIST_WIDTH, CARD_HEIGHT });
+		card->setPosition({ PAD, CARD_BOTTOM });
+		m_mainLayer->addChild(card, 2);
+
+		ui::makeLabel(card, "Drop .aml files here", 0.46f, TEXT, {
+			LIST_WIDTH / 2.f, CARD_HEIGHT / 2.f + 9.f
+		});
+		ui::makeLabel(card, "or press Open files (several at once is fine)", 0.26f, MUTED, {
+			LIST_WIDTH / 2.f, CARD_HEIGHT / 2.f - 11.f
+		});
+
+		// an invisible button over the card, so clicking it opens the file picker
+		auto hit = CCNode::create();
+		hit->setContentSize({ LIST_WIDTH, CARD_HEIGHT });
+		auto cardMenu = CCMenu::create();
+		cardMenu->setID("drop-zone-menu"_spr);
+		cardMenu->setPosition({ 0.f, 0.f });
+		m_mainLayer->addChild(cardMenu, 3);
+
+		auto cardButton = CCMenuItemExt::createSpriteExtra(hit, [this](CCMenuItemSpriteExtra*) {
+			this->onBrowse();
+		});
+		cardButton->setID("drop-zone-button"_spr);
+		cardButton->setPosition({ CENTER, CARD_BOTTOM + CARD_HEIGHT / 2.f });
+		cardMenu->addChild(cardButton);
+
+		m_folder = ui::makeLabel(
+			m_mainLayer, shortPath(macro::inputDirString()), 0.22f, MUTED,
+			{ CENTER, CARD_BOTTOM - 12.f }
 		);
 
-		auto inputPath = macro::inputDirString();
-		addLabel(
-			m_mainLayer, "input-path-label"_spr, inputPath, inputPath.size() > 62 ? 0.28f : 0.33f,
-			{ 255, 224, 130 }, { CENTER_X, 188.f }
-		);
+		// ---- buttons ------------------------------------------------------------------------
+		auto buttons = CCMenu::create();
+		buttons->setID("converter-buttons"_spr);
+		buttons->setPosition({ 0.f, 0.f });
+		m_mainLayer->addChild(buttons, 3);
 
-		auto outputPath = macro::outputDirString();
-		addLabel(
-			m_mainLayer, "output-path-label"_spr, "-> " + outputPath,
-			outputPath.size() > 58 ? 0.26f : 0.31f, { 150, 220, 160 }, { CENTER_X, 173.f }
+		auto openSprite = ButtonSprite::create("Open files", "goldFont.fnt", "GJ_button_01.png", 0.8f);
+		openSprite->setScale(0.5f);
+		auto openButton = CCMenuItemExt::createSpriteExtra(
+			openSprite, [this](CCMenuItemSpriteExtra*) { this->onBrowse(); }
 		);
+		openButton->setID("browse-button"_spr);
+		openButton->setPosition({ PAD + 42.f, BUTTONS_Y });
+		buttons->addChild(openButton);
+
+		auto folderSprite = ButtonSprite::create("Folder", "goldFont.fnt", "GJ_button_05.png", 0.8f);
+		folderSprite->setScale(0.5f);
+		auto folderButton = CCMenuItemExt::createSpriteExtra(
+			folderSprite, [](CCMenuItemSpriteExtra*) {
+				(void)file::openFolder(macro::inputDir());
+			}
+		);
+		folderButton->setID("open-folder-button"_spr);
+		folderButton->setPosition({ PAD + 116.f, BUTTONS_Y });
+		buttons->addChild(folderButton);
+
+		auto settingsSprite = ButtonSprite::create("Settings", "goldFont.fnt", "GJ_button_04.png", 0.8f);
+		settingsSprite->setScale(0.5f);
+		auto settingsButton = CCMenuItemExt::createSpriteExtra(
+			settingsSprite, [this](CCMenuItemSpriteExtra*) { this->toggleSettings(); }
+		);
+		settingsButton->setID("settings-button"_spr);
+		settingsButton->setPosition({ WIDTH - PAD - 44.f, BUTTONS_Y });
+		buttons->addChild(settingsButton);
+
+		// ---- file list ----------------------------------------------------------------------
+		m_listArea = CCNode::create();
+		m_listArea->setPosition({ 0.f, 0.f });
+		m_mainLayer->addChild(m_listArea, 2);
 
 		m_scroll = ScrollLayer::create({ LIST_WIDTH, LIST_HEIGHT });
 		m_scroll->setID("file-scroll"_spr);
-		m_scroll->setPosition({ CENTER_X, 60.f + LIST_HEIGHT / 2.f });
-		m_mainLayer->addChild(m_scroll, 2);
+		m_scroll->setPosition({ CENTER, LIST_BOTTOM + LIST_HEIGHT / 2.f });
+		m_listArea->addChild(m_scroll, 2);
 
-		m_status = addLabel(
-			m_mainLayer, "status-label"_spr, "", 0.3f, { 200, 200, 200 }, { CENTER_X, 48.f }
+		// ---- settings panel (collapsed by default, on top of the list) ----------------------
+		m_settingsPanel = CCNode::create();
+		m_settingsPanel->setID("settings-panel"_spr);
+		m_settingsPanel->setPosition({ PAD, LIST_BOTTOM });
+		m_settingsPanel->setVisible(false);
+		m_mainLayer->addChild(m_settingsPanel, 5);
+
+		auto panelBg = NineSlice::createWithSpriteFrameName("square02b_001.png");
+		if (panelBg) {
+			panelBg->setContentSize({ LIST_WIDTH, LIST_HEIGHT });
+			panelBg->setAnchorPoint({ 0.f, 0.f });
+			panelBg->setPosition({ 0.f, 0.f });
+			panelBg->setColor({ 14, 19, 32 });
+			panelBg->setOpacity(255);
+			m_settingsPanel->addChild(panelBg, -1);
+		}
+
+		float rowOne = LIST_HEIGHT - 18.f;
+		float rowTwo = LIST_HEIGHT - 40.f;
+		float rowThree = 14.f;
+
+		ui::makeLabel(m_settingsPanel, "Frame offset", 0.3f, TEXT, { 10.f, rowOne })
+			->setAnchorPoint({ 0.f, 0.5f });
+
+		m_offsetInput = TextInput::create(120.f, "1", "bigFont.fnt");
+		m_offsetInput->setID("offset-input"_spr);
+		m_offsetInput->setScale(0.42f);
+		m_offsetInput->setCommonFilter(CommonFilter::Int);
+		m_offsetInput->setMaxCharCount(4);
+		m_offsetInput->setAlignment(Label::Alignment::Center);
+		m_offsetInput->setPosition({ LIST_WIDTH - 48.f, rowOne });
+		m_offsetInput->setCallback([](std::string const& text) {
+			int value = std::atoi(text.c_str());
+			value = std::clamp(value, -100, 100);
+			Mod::get()->setSettingValue<int64_t>("macro_frame_offset", value);
+		});
+		m_settingsPanel->addChild(m_offsetInput, 2);
+
+		ui::makeLabel(m_settingsPanel, "Clean releases", 0.3f, TEXT, { 10.f, rowTwo })
+			->setAnchorPoint({ 0.f, 0.5f });
+
+		auto toggler = CCMenuItemToggler::createWithStandardSprites(
+			this, menu_selector(MacroConverterPopup::onCleanReleases), 0.7f
 		);
+		if (toggler) {
+			toggler->setID("clean-releases-toggle"_spr);
+			auto toggleMenu = CCMenu::create();
+			toggleMenu->setPosition({ 0.f, 0.f });
+			m_settingsPanel->addChild(toggleMenu, 2);
+			toggleMenu->addChild(toggler);
+			toggler->setPosition({ LIST_WIDTH - 48.f, rowTwo });
+			m_cleanToggle = toggler;
+		}
 
-		auto bottomMenu = CCMenu::create();
-		bottomMenu->setID("bottom-menu"_spr);
-		bottomMenu->setPosition({ 0.f, 0.f });
-		m_mainLayer->addChild(bottomMenu, 3);
+		ui::makeLabel(m_settingsPanel, "Author", 0.3f, TEXT, { 10.f, rowThree })
+			->setAnchorPoint({ 0.f, 0.5f });
 
-		auto refreshSprite = ButtonSprite::create("Refresh", "goldFont.fnt", "GJ_button_04.png", 0.8f);
-		refreshSprite->setScale(0.5f);
-		auto refreshButton = CCMenuItemExt::createSpriteExtra(
-			refreshSprite, [this](CCMenuItemSpriteExtra*) { this->rebuildList(); }
-		);
-		refreshButton->setID("refresh-button"_spr);
-		refreshButton->setPosition({ CENTER_X - 78.f, 26.f });
-		bottomMenu->addChild(refreshButton);
+		m_authorInput = TextInput::create(220.f, "macro author", "bigFont.fnt");
+		m_authorInput->setID("author-input"_spr);
+		m_authorInput->setScale(0.42f);
+		m_authorInput->setMaxCharCount(32);
+		m_authorInput->setAlignment(Label::Alignment::Center);
+		m_authorInput->setPosition({ LIST_WIDTH - 100.f, rowThree });
+		m_authorInput->setCallback([](std::string const& text) {
+			Mod::get()->setSettingValue<std::string>("macro_author", text);
+		});
+		m_settingsPanel->addChild(m_authorInput, 2);
 
-		auto allSprite = ButtonSprite::create("Convert All", "goldFont.fnt", "GJ_button_01.png", 0.8f);
+		// ---- footer -------------------------------------------------------------------------
+		auto footer = CCMenu::create();
+		footer->setID("converter-footer"_spr);
+		footer->setPosition({ 0.f, 0.f });
+		m_mainLayer->addChild(footer, 3);
+
+		auto allSprite = ButtonSprite::create("Convert all", "goldFont.fnt", "GJ_button_01.png", 0.8f);
 		allSprite->setScale(0.5f);
 		auto allButton = CCMenuItemExt::createSpriteExtra(
 			allSprite, [this](CCMenuItemSpriteExtra*) { this->convertAll(); }
 		);
 		allButton->setID("convert-all-button"_spr);
-		allButton->setPosition({ CENTER_X + 78.f, 26.f });
-		bottomMenu->addChild(allButton);
+		allButton->setPosition({ WIDTH - PAD - 46.f, FOOTER_Y });
+		footer->addChild(allButton);
 
+		m_status = ui::makeLabel(m_mainLayer, "", 0.26f, MUTED, { PAD, FOOTER_Y });
+		if (m_status) m_status->setAnchorPoint({ 0.f, 0.5f });
+
+		this->refreshSettingWidgets();
 		this->rebuildList();
 		return true;
+	}
+
+	void MacroConverterPopup::refreshSettingWidgets() {
+		if (m_offsetInput) {
+			m_offsetInput->setString(
+				fmt::format("{}", Mod::get()->getSettingValue<int64_t>("macro_frame_offset")), true
+			);
+		}
+		if (m_authorInput) {
+			m_authorInput->setString(Mod::get()->getSettingValue<std::string>("macro_author"), true);
+		}
+		if (m_cleanToggle) {
+			m_cleanToggle->toggle(Mod::get()->getSettingValue<bool>("macro_clean_releases"));
+		}
+	}
+
+	void MacroConverterPopup::onCleanReleases(CCObject* sender) {
+		auto toggle = typeinfo_cast<CCMenuItemToggler*>(sender);
+		if (!toggle) return;
+		Mod::get()->setSettingValue<bool>("macro_clean_releases", !toggle->isToggled());
+	}
+
+	void MacroConverterPopup::toggleSettings() {
+		m_settingsOpen = !m_settingsOpen;
+		if (m_settingsPanel) m_settingsPanel->setVisible(m_settingsOpen);
+		if (m_listArea) m_listArea->setVisible(!m_settingsOpen);
+	}
+
+	void MacroConverterPopup::setStatus(std::string const& text, bool error) {
+		if (!m_status) return;
+		m_status->setString(text.c_str());
+		m_status->setColor(error ? BAD : MUTED);
+	}
+
+	void MacroConverterPopup::onBrowse() {
+		auto weak = WeakRef<MacroConverterPopup>(this);
+		auto options = file::FilePickOptions {
+			.defaultPath = macro::inputDir(),
+			.filters = { file::FilePickOptions::Filter {
+				.description = "AML macros",
+				.files = { "*.aml" },
+			} },
+		};
+
+		// Kept attached to the window through a WeakRef: the pause menu (and with it this
+		// window) can be gone by the time the player picked the files.
+		(void)async::spawn(
+			file::pickMany(options),
+			[weak](Result<std::vector<asp::fs::Path>> result) {
+				auto self = weak.lock();
+				if (!self) return;
+
+				if (!result.isOk()) {
+					self->setStatus(fmt::format("File picker failed: {}", result.unwrapErr()), true);
+					return;
+				}
+
+				auto paths = std::move(result).unwrap();
+				if (paths.empty()) return;
+
+				auto parent = paths.front().parent();
+				if (parent) {
+					macro::setInputDir(parent->string());
+				}
+
+				if (self->m_folder) {
+					self->m_folder->setString(shortPath(macro::inputDirString()).c_str());
+				}
+				self->rebuildList();
+				self->setStatus(fmt::format("{} file(s) selected", paths.size()), false);
+			}
+		);
 	}
 
 	void MacroConverterPopup::rebuildList() {
 		macro::ensureDirs();
 		m_files = macro::listAmlFiles();
 
-		auto content = m_scroll->m_contentLayer;
+		auto content = m_scroll ? m_scroll->m_contentLayer : nullptr;
 		if (!content) return;
 		content->removeAllChildren();
 
-		if (m_status) {
-			m_status->setString(
-				fmt::format("{} macro(s) found", m_files.size()).c_str()
-			);
-		}
-
 		if (m_files.empty()) {
-			addLabel(
-				content, "empty-label"_spr, "No .aml files found", 0.5f, { 190, 196, 214 },
-				{ LIST_WIDTH / 2.f, LIST_HEIGHT / 2.f }
-			);
+			ui::makeLabel(content, "No .aml files found", 0.42f, MUTED, {
+				LIST_WIDTH / 2.f, LIST_HEIGHT / 2.f + 8.f
+			});
+			ui::makeLabel(content, "press Open files, or drop them into the folder", 0.24f, MUTED, {
+				LIST_WIDTH / 2.f, LIST_HEIGHT / 2.f - 10.f
+			});
 			m_scroll->setContentLayerSize({ LIST_WIDTH, LIST_HEIGHT });
 			m_scroll->scrollToTop();
+			this->setStatus("0 macros");
 			return;
 		}
 
-		auto total = static_cast<float>(m_files.size()) * ROW_HEIGHT +
-			(m_files.size() > 1 ? static_cast<float>(m_files.size() - 1) * ROW_GAP : 0.f);
+		auto rows = static_cast<float>(m_files.size());
+		auto total = rows * ROW_HEIGHT + std::max(rows - 1.f, 0.f) * ROW_GAP;
 		auto contentHeight = std::max(LIST_HEIGHT, total);
 		m_scroll->setContentLayerSize({ LIST_WIDTH, contentHeight });
 
-		auto rowMenu = CCMenu::create();
-		rowMenu->setID("row-menu"_spr);
-		rowMenu->setPosition({ 0.f, 0.f });
-		content->addChild(rowMenu, 10);
+		auto rowWidth = LIST_WIDTH - 6.f;
+		auto rowX = (LIST_WIDTH - rowWidth) * 0.5f;
 
-		auto rowX = (LIST_WIDTH - ROW_WIDTH) * 0.5f;
+		auto rowMenu = CCMenu::create();
+		rowMenu->setID("file-rows"_spr);
+		rowMenu->setPosition({ 0.f, 0.f });
+		content->addChild(rowMenu, 5);
 
 		for (size_t i = 0; i < m_files.size(); i++) {
-			auto rowBottom = contentHeight - static_cast<float>(i) * (ROW_HEIGHT + ROW_GAP) - ROW_HEIGHT;
+			auto const& path = m_files[i];
+			auto bottom = contentHeight - static_cast<float>(i) * (ROW_HEIGHT + ROW_GAP) - ROW_HEIGHT;
 
 			auto card = NineSlice::createWithSpriteFrameName("square02b_001.png");
 			if (!card) continue;
-			card->setID(fmt::format("file-row-{}", i));
-			card->setContentSize({ ROW_WIDTH, ROW_HEIGHT });
-			card->setAnchorPoint({ 0.f, 0.f });
-			card->setPosition({ rowX, rowBottom });
-			card->setColor({ 0, 0, 0 });
-			card->setOpacity(75);
-			content->addChild(card);
+			card->setContentSize({ rowWidth, ROW_HEIGHT });
+			card->setAnchorPoint({ 0.5f, 0.5f });
+			card->setPosition({ 0.f, 0.f });
+			card->setColor({ 24, 32, 50 });
+			card->setOpacity(255);
 
-			addLabel(
-				card, "file-name"_spr, shortName(m_files[i]), 0.42f, { 240, 242, 250 },
-				{ 10.f, ROW_HEIGHT / 2.f }
-			)->setAnchorPoint({ 0.f, 0.5f });
-
-			auto sprite = ButtonSprite::create("Convert", "goldFont.fnt", "GJ_button_01.png", 0.8f);
-			sprite->setScale(0.42f);
-			auto path = m_files[i];
-			auto button = CCMenuItemExt::createSpriteExtra(
-				sprite, [this, path](CCMenuItemSpriteExtra*) { this->convertOne(path); }
+			auto item = CCMenuItemExt::createSpriteExtra(
+				card, [this, path](CCMenuItemSpriteExtra*) { this->convertOne(path); }
 			);
-			button->setID(fmt::format("convert-button-{}", i));
-			button->setPosition({ rowX + ROW_WIDTH - 50.f, rowBottom + ROW_HEIGHT / 2.f });
-			rowMenu->addChild(button);
+			item->setID(fmt::format("file-row-{}", i));
+			item->setPosition({ rowX + rowWidth / 2.f, bottom + ROW_HEIGHT / 2.f });
+			rowMenu->addChild(item);
+
+			auto name = ui::makeLabel(
+				card, shortName(fileNameOf(path)), 0.32f, TEXT,
+				{ -rowWidth / 2.f + 8.f, 0.f }
+			);
+			if (name) name->setAnchorPoint({ 0.f, 0.5f });
+
+			auto fresh = macro::hasFreshOutput(path);
+			auto state = ui::makeLabel(
+				card, fresh ? "converted" : "new", 0.26f, fresh ? GOOD : ACCENT,
+				{ rowWidth / 2.f - 8.f, 0.f }
+			);
+			if (state) state->setAnchorPoint({ 1.f, 0.5f });
 		}
 
 		m_scroll->scrollToTop();
+		this->setStatus(fmt::format("{} macro(s) - click one to convert", m_files.size()));
 	}
 
 	void MacroConverterPopup::convertOne(asp::fs::Path const& amlPath) {
 		try {
 			auto result = macro::convertFile(amlPath);
-
-			auto text = shortName(amlPath) + "\n\n" + formatTps(result.tps) + " TPS, " +
-				std::to_string(result.clicks) + " clicks, " + std::to_string(result.events) +
-				" events";
-			if (result.removed > 0) {
-				text += "\nRemoved orphan releases: " + std::to_string(result.removed);
-			}
-			text += "\n\nSaved as:\n" + result.outputName;
-			showAlert("Converted", text);
+			auto text = fmt::format(
+				"{} saved ({} TPS, {} clicks)", result.outputName, formatTps(result.tps),
+				result.clicks
+			);
+			this->rebuildList();
+			this->setStatus(text, false);
+			return;
 		}
 		catch (std::exception& e) {
-			showAlert("Error", e.what());
+			this->rebuildList();
+			this->setStatus(e.what(), true);
+			showAlert("Conversion failed", e.what());
 		}
-		this->rebuildList();
 	}
 
 	void MacroConverterPopup::convertAll() {
@@ -231,15 +475,21 @@ namespace diteb {
 			}
 			catch (std::exception& e) {
 				failed++;
-				if (firstError.empty()) firstError = shortName(path) + ": " + e.what();
+				if (firstError.empty()) firstError = fileNameOf(path) + ": " + e.what();
 			}
 		}
 
-		auto text = "Converted: " + std::to_string(converted);
 		if (failed > 0) {
-			text += "\nFailed: " + std::to_string(failed) + "\n\nFirst error:\n" + firstError;
+			showAlert(
+				"Batch conversion",
+				fmt::format(
+					"Converted: {}\nFailed: {}\n\nFirst error:\n{}", converted, failed, firstError
+				)
+			);
 		}
-		showAlert("Batch conversion", text);
 		this->rebuildList();
+		this->setStatus(
+			fmt::format("converted {} of {}", converted, m_files.size()), failed > 0
+		);
 	}
 }

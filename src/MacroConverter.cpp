@@ -17,20 +17,24 @@ namespace diteb::macro {
 
 		std::optional<std::pair<std::string, bool>> g_pendingNotice;
 
+		//! paths are handled as plain strings here: `asp::fs::Path` only offers string views
 		std::string fileNameOf(asp::fs::Path const& path) {
-			auto name = path.filename();
-			return name ? name->string() : path.string();
+			auto full = path.string();
+			auto slash = full.find_last_of("/\\");
+			return slash == std::string::npos ? full : full.substr(slash + 1);
 		}
 
 		std::string stemOf(asp::fs::Path const& path) {
-			auto stem = path.stem();
-			return stem ? stem->string() : fileNameOf(path);
+			auto name = fileNameOf(path);
+			auto dot = name.find_last_of('.');
+			return dot == std::string::npos ? name : name.substr(0, dot);
 		}
 
 		std::string lowerExtension(asp::fs::Path const& path) {
-			auto ext = path.extension();
-			if (!ext) return "";
-			auto text = ext->string();
+			auto name = fileNameOf(path);
+			auto dot = name.find_last_of('.');
+			if (dot == std::string::npos) return "";
+			auto text = name.substr(dot);
 			std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
 				return static_cast<char>(std::tolower(c));
 			});
@@ -63,8 +67,8 @@ namespace diteb::macro {
 	}
 
 	void ensureDirs() {
-		asp::fs::createDirAll(inputDir());
-		asp::fs::createDirAll(outputDir());
+		(void)asp::fs::createDirAll(inputDir());
+		(void)asp::fs::createDirAll(outputDir());
 	}
 
 	std::string inputDirString() {

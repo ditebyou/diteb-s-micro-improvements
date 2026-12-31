@@ -29,8 +29,9 @@ namespace {
 	}
 
 	std::string shortName(asp::fs::Path const& path, size_t maxLength = 40) {
-		auto name = path.filename();
-		auto text = name ? name->string() : path.string();
+		auto full = path.string();
+		auto slash = full.find_last_of("/\\");
+		auto text = slash == std::string::npos ? full : full.substr(slash + 1);
 		if (text.size() <= maxLength) return text;
 		return text.substr(0, maxLength - 3) + "...";
 	}

@@ -60,40 +60,34 @@ jobs:
           set -o pipefail
           cmake --build build --config Release --parallel 2>&1 | tee build.log
 
-      # the log download API is not reachable from everywhere, so the errors are pushed out as
-      # annotations and as a PR comment instead
+      # the job log download API is not reachable from everywhere, so the errors are pushed out
+      # as annotations (and as a PR comment) instead
       - name: Annotate errors
         if: failure()
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          set +e
           summary=""
           for file in setup.log configure.log build.log; do
             if [ -f "$file" ]; then
-              summary="${summary}$(printf '\n=== %s ===\n' "$file")$(tail -40 "$file")"
-              grep -nE "error:" "$file" | head -20 | while IFS= read -r line; do
-                echo "::error::$file: $(printf '%s' "$line" | head -c 900)"
+              echo "::error::$file failed, tail:"
+              tail -20 "$file" | while IFS= read -r line; do
+                echo "::error::$file: $line"
               done
+              summary="$summary $(tail -25 "$file")"
             fi
           done
-
-          printf '%s' "$summary" | tail -c 900 | while IFS= read -r line; do
-            echo "::error::tail: $(printf '%s' "$line" | head -c 900)"
-          done
-
           if [ -n "$summary" ]; then
-            {
-              echo "Build log tail (automated comment):"
-              echo '```'
-              printf '%s' "$summary"
-              echo '```'
-            } > comment.md
-            NUMBER=$(gh pr list --head "$GITHUB_REF_NAME" --json number --jq '.[0].number' || true)
+            printf 'Build log tail:\n```\n%s\n```\n' "$summary" > comment.md
+            NUMBER=$(gh pr list --head "$GITHUB_REF_NAME" --json number --jq '.[0].number')
             if [ -n "$NUMBER" ]; then
-              gh pr comment "$NUMBER" --body-file comment.md || true
+              gh pr comment "$NUMBER" --body-file comment.md
             fi
           fi
+          exit 0
 
       - name: Package
         if: success()

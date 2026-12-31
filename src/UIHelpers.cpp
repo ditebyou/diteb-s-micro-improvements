@@ -2,7 +2,7 @@
 
 #include "AudioSettings.hpp"
 
-#include <Geode/binding/CCDrawNode.hpp>
+#include <Geode/cocos/draw_nodes/CCDrawNode.h>
 #include <Geode/binding/CCMenuItemToggler.hpp>
 #include <Geode/ui/NineSlice.hpp>
 

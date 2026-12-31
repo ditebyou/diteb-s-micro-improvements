@@ -19,20 +19,20 @@ using namespace geode::prelude;
 
 namespace {
 	constexpr float WIDTH = 460.f;
-	constexpr float HEIGHT = 290.f;
+	constexpr float HEIGHT = 276.f;
 	constexpr float PAD = 18.f;
 	constexpr float CENTER = WIDTH / 2.f;
 
-	constexpr float CARD_HEIGHT = 56.f;
-	constexpr float CARD_BOTTOM = 178.f;
+	constexpr float CARD_HEIGHT = 54.f;
+	constexpr float CARD_BOTTOM = 172.f;
 
-	constexpr float BUTTONS_Y = 150.f;
+	constexpr float BUTTONS_Y = 146.f;
 
 	constexpr float LIST_WIDTH = WIDTH - PAD * 2.f;
-	constexpr float LIST_BOTTOM = 68.f;
-	constexpr float LIST_HEIGHT = 74.f;
+	constexpr float LIST_BOTTOM = 66.f;
+	constexpr float LIST_HEIGHT = 66.f;
 
-	constexpr float FOOTER_Y = 44.f;
+	constexpr float FOOTER_Y = 40.f;
 
 	constexpr float ROW_HEIGHT = 26.f;
 	constexpr float ROW_GAP = 4.f;
@@ -126,7 +126,7 @@ namespace diteb {
 		macro::ensureDirs();
 
 		ui::makeLabel(m_mainLayer, "AmeliaBot .aml files to xdBot .cml macros", 0.28f, MUTED, {
-			CENTER, HEIGHT - 44.f
+			CENTER, HEIGHT - 40.f
 		});
 
 		// ---- drop zone (like the web version) ----------------------------------------------
@@ -158,7 +158,7 @@ namespace diteb {
 
 		m_folder = ui::makeLabel(
 			m_mainLayer, shortPath(macro::inputDirString()), 0.22f, MUTED,
-			{ CENTER, CARD_BOTTOM - 12.f }
+			{ CENTER, CARD_BOTTOM - 10.f }
 		);
 
 		// ---- buttons ------------------------------------------------------------------------

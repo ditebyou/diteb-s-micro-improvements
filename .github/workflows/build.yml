@@ -1,0 +1,83 @@
+name: Build Geode Mod
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "**"
+
+# Windows only - that is the platform this mod is made and tested for
+jobs:
+  build:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          combine: true
+        continue-on-error: true
+
+      - name: Package
+        if: steps.build.outcome == 'success'
+        shell: bash
+        run: |
+          mkdir -p output
+          find build -name "*.geode" -exec cp {} output/ \;
+          ls -la output
+
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: diteb.micro-improvements-windows
+          path: output/
+
+      # The job log download API is not reachable from everywhere, so a failed build is rebuilt
+      # here with the SDK the action installed and the errors are published as annotations and
+      # as a PR comment.
+      - name: Collect build errors
+        if: steps.build.outcome == 'failure'
+        shell: bash
+        run: |
+          set +e
+          rm -rf build-errors
+          cmake -B build-errors \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
+            -DGEODE_CODEGEN_CMAKE_ARGS="-DCMAKE_C_COMPILER=clang;-DCMAKE_CXX_COMPILER=clang++;-G Ninja" \
+            -G Ninja \
+            -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
+            -DGEODE_DONT_INSTALL_MODS=ON \
+            -DGEODE_TARGET_PLATFORM=Win64 > configure.log 2>&1
+          cmake --build build-errors --config Release --parallel > build.log 2>&1
+
+          summary=""
+          for file in configure.log build.log; do
+            if [ -f "$file" ]; then
+              while IFS= read -r line; do
+                echo "::error::$file: $line"
+              done < <(grep -E "error:|Error" "$file" | head -20)
+              summary="$summary $(tail -25 "$file")"
+            fi
+          done
+
+          if [ -n "$summary" ]; then
+            printf 'Build log tail:\n```\n%s\n```\n' "$summary" > comment.md
+            NUMBER=$(gh pr list --head "$GITHUB_REF_NAME" --json number --jq '.[0].number')
+            if [ -n "$NUMBER" ]; then
+              gh pr comment "$NUMBER" --body-file comment.md
+            fi
+          fi
+          exit 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Fail job
+        if: steps.build.outcome == 'failure'
+        run: exit 1

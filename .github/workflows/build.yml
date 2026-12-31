@@ -16,35 +16,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup CLI
-        uses: geode-sdk/cli/.github/actions/setup@main
+      - name: Build the mod
+        id: build
+        uses: geode-sdk/build-geode-mod@main
         with:
-          version: latest
+          combine: true
+        continue-on-error: true
 
-      - name: Setup Geode SDK
+      - name: Package
+        if: steps.build.outcome == 'success'
         shell: bash
         run: |
-          set -o pipefail
-          (
-          set -x
-          mkdir -p "$GITHUB_WORKSPACE/cli-profile/geode/mods"
-          geode profile add --name GithubActions "$GITHUB_WORKSPACE/cli-profile/GeometryDash.exe" win
+          mkdir -p output
+          find build -name "*.geode" -exec cp {} output/ \;
+          ls -la output
 
-          geode sdk install "$GITHUB_WORKSPACE/geode-sdk-clone"
-          echo "GEODE_SDK=$GITHUB_WORKSPACE/geode-sdk-clone" >> $GITHUB_ENV
-          echo "CPM_SOURCE_CACHE=$GITHUB_WORKSPACE/cpm-cache" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: diteb.micro-improvements-windows
+          path: output/
 
-          VERSION=$(jq -r '.geode' mod.json)
-          echo "Using Geode SDK $VERSION"
-          geode sdk update "$VERSION"
-          geode sdk install-binaries --platform win --version "$VERSION"
-          ) 2>&1 | tee setup.log
-
-      - name: Configure
+      # The job log download API is not reachable from everywhere, so a failed build is rebuilt
+      # here with the SDK the action installed and the errors are published as annotations and
+      # as a PR comment.
+      - name: Collect build errors
+        if: steps.build.outcome == 'failure'
         shell: bash
         run: |
-          set -o pipefail
-          cmake -B build \
+          set +e
+          rm -rf build-errors
+          cmake -B build-errors \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_CXX_SCAN_FOR_MODULES=OFF \
@@ -52,34 +54,19 @@ jobs:
             -G Ninja \
             -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
             -DGEODE_DONT_INSTALL_MODS=ON \
-            -DGEODE_TARGET_PLATFORM=Win64 2>&1 | tee configure.log
+            -DGEODE_TARGET_PLATFORM=Win64 > configure.log 2>&1
+          cmake --build build-errors --config Release --parallel > build.log 2>&1
 
-      - name: Build
-        shell: bash
-        run: |
-          set -o pipefail
-          cmake --build build --config Release --parallel 2>&1 | tee build.log
-
-      # the job log download API is not reachable from everywhere, so the errors are pushed out
-      # as annotations (and as a PR comment) instead
-      - name: Annotate errors
-        if: failure()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set +e
           summary=""
-          for file in setup.log configure.log build.log; do
+          for file in configure.log build.log; do
             if [ -f "$file" ]; then
-              echo "::error::$file failed, tail:"
-              tail -20 "$file" | while IFS= read -r line; do
+              while IFS= read -r line; do
                 echo "::error::$file: $line"
-              done
+              done < <(grep -E "error:|Error" "$file" | head -20)
               summary="$summary $(tail -25 "$file")"
             fi
           done
+
           if [ -n "$summary" ]; then
             printf 'Build log tail:\n```\n%s\n```\n' "$summary" > comment.md
             NUMBER=$(gh pr list --head "$GITHUB_REF_NAME" --json number --jq '.[0].number')
@@ -88,17 +75,9 @@ jobs:
             fi
           fi
           exit 0
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-      - name: Package
-        if: success()
-        shell: bash
-        run: |
-          mkdir -p output
-          find build -name "*.geode" -exec cp {} output/ \;
-          ls -la output
-
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: diteb.micro-improvements-windows
-          path: output/
+      - name: Fail job
+        if: steps.build.outcome == 'failure'
+        run: exit 1

@@ -71,9 +71,7 @@ jobs:
           summary=""
           for file in setup.log configure.log build.log; do
             if [ -f "$file" ]; then
-              summary="${summary}
-=== $file ===
-$(tail -40 "$file")"
+              summary="${summary}$(printf '\n=== %s ===\n' "$file")$(tail -40 "$file")"
               grep -nE "error:" "$file" | head -20 | while IFS= read -r line; do
                 echo "::error::$file: $(printf '%s' "$line" | head -c 900)"
               done

@@ -3,6 +3,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/ui/Popup.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
+#include <Geode/binding/CCMenuItemToggler.hpp>
 #include <Geode/ui/TextInput.hpp>
 #include <asp/fs.hpp>
 
@@ -43,7 +44,7 @@ namespace diteb {
 		cocos2d::CCNode* m_listArea = nullptr;
 		geode::TextInput* m_offsetInput = nullptr;
 		geode::TextInput* m_authorInput = nullptr;
-		cocos2d::CCMenuItemToggler* m_cleanToggle = nullptr;
+		CCMenuItemToggler* m_cleanToggle = nullptr;
 		bool m_settingsOpen = false;
 
 		geode::WeakRef<cocos2d::CCNode> m_parentLayer;

@@ -8,8 +8,16 @@
 #include <vector>
 
 namespace diteb::macro {
-	/// `<save dir>/aml` - drop the `.aml` files here, they show up in the converter.
+	/// The folder the converter reads from: the `macro_input_dir` setting when it points at a
+	/// real folder (the Browse button in the window fills it in), else `<save dir>/aml`.
 	asp::fs::Path inputDir();
+
+	/// Remembers `path` as the folder the converter reads from, so the next time the window
+	/// opens it lists the `.aml` files that live there - no browsing needed.
+	void setInputDir(std::string const& path);
+
+	/// Forgets the custom folder and goes back to `<save dir>/aml`.
+	void clearInputDir();
 	/// `<save dir>/output` - the converted `.cml` files are written here.
 	asp::fs::Path outputDir();
 	void ensureDirs();
@@ -28,6 +36,12 @@ namespace diteb::macro {
 
 	/// Every `.aml` file in the input folder, sorted by name.
 	std::vector<asp::fs::Path> listAmlFiles();
+
+	/// Every `.aml` file in `dir`, sorted by name.
+	std::vector<asp::fs::Path> listAmlFilesIn(asp::fs::Path const& dir);
+
+	/// True when the `.cml` for this `.aml` exists and is not older than the source.
+	bool hasFreshOutput(asp::fs::Path const& amlPath);
 
 	struct AutoConvertSummary {
 		int converted = 0;

@@ -13,17 +13,21 @@ using namespace geode::prelude;
 using namespace diteb;
 
 namespace {
-	constexpr float FIELD_SCALE = 0.32f;
-	constexpr float FIELD_OFFSET_Y = 18.f;
+	constexpr float FIELD_SCALE = 0.38f;
+	//! the pause sliders are drawn at 0.7, so their groove is 140 wide - the field goes just
+	//! past its right end, next to the slider instead of on top of it
+	constexpr float FIELD_OFFSET_X = 74.f;
 	constexpr float THUMB_EPSILON = 0.0005f;
 }
 
 /**
  * The pause menu already has the Music and SFX sliders - this puts the same inline percentage
- * field above them, so both can be set exactly (decimals allowed) instead of being dragged.
+ * field next to them, so both can be set exactly (decimals allowed) instead of being dragged.
  *
- * The field follows the slider every frame (the game's slider callbacks are not called for
- * every step of a drag), and the slider follows the field.
+ * The field follows the thumb, not the game's volume: the thumb is what the player drags, so
+ * the number moves with it, exactly like the Menu Music slider of the main menu settings.
+ * Dragging is reported by the `SliderTouchLogic` hook (`PercentSyncHook.cpp`), the rest is a
+ * per frame check for volumes that are changed from somewhere else (keybinds, other mods).
  *
  * Menu Music is intentionally not here: it belongs to the main menu settings only.
  */
@@ -33,8 +37,10 @@ public:
 		TextInput* musicField = nullptr;
 		TextInput* sfxField = nullptr;
 
-		float lastMusicThumb = -1.f;
-		float lastSfxThumb = -1.f;
+		float lastMusic = -1.f;
+		float lastSfx = -1.f;
+
+		int dragListener = 0;
 	};
 
 	void customSetup() {
@@ -44,28 +50,45 @@ public:
 
 		this->setupVanillaSliders();
 		this->buildPercentFields();
-		this->syncVolumeFields();
+		this->syncFields();
+
+		// three ways to notice a change, all of them cheap: the drag hook (instant), this
+		// selector every frame and `update` (in case the game schedules it on the layer)
+		if (!m_fields->dragListener) {
+			m_fields->dragListener = ui::addVolumeDragListener(this, [this] {
+				this->syncFields();
+			});
+		}
+		this->schedule(schedule_selector(DitebPauseLayer::pollSliders), 0.0f);
 		this->scheduleUpdate();
 	}
 
 	void update(float dt) override {
 		PauseLayer::update(dt);
-		this->syncVolumeFields();
+		this->syncFields();
+	}
+
+	void pollSliders(float) {
+		this->syncFields();
 	}
 
 	void musicSliderChanged(CCObject* sender) {
 		PauseLayer::musicSliderChanged(sender);
-		this->syncVolumeFields();
+		this->syncFields();
 	}
 
 	void sfxSliderChanged(CCObject* sender) {
 		PauseLayer::sfxSliderChanged(sender);
-		this->syncVolumeFields();
+		this->syncFields();
 	}
 
 	void volumeChanged() {
 		PauseLayer::volumeChanged();
-		this->syncVolumeFields();
+		// the keybinds moved the volumes and the sliders followed them - remember where the
+		// thumbs are so the values are not pushed back
+		if (this->m_musicSlider) m_fields->lastMusic = this->m_musicSlider->getValue();
+		if (this->m_sfxSlider) m_fields->lastSfx = this->m_sfxSlider->getValue();
+		this->syncFields();
 	}
 
 private:
@@ -74,17 +97,19 @@ private:
 	void setupVanillaSliders() {
 		if (this->m_musicSlider) {
 			this->m_musicSlider->setLiveDragging(true);
-			m_fields->lastMusicThumb = this->m_musicSlider->getValue();
+			m_fields->lastMusic = this->m_musicSlider->getValue();
 		}
 		if (this->m_sfxSlider) {
 			this->m_sfxSlider->setLiveDragging(true);
-			m_fields->lastSfxThumb = this->m_sfxSlider->getValue();
+			m_fields->lastSfx = this->m_sfxSlider->getValue();
 		}
 	}
 
+	/// The slider is the master: whenever its thumb moved the volume follows it.
 	template <class Setter>
 	void followSlider(Slider* slider, float& lastThumb, Setter setter) {
 		if (!slider) return;
+
 		auto value = slider->getValue();
 		if (std::fabs(value - lastThumb) <= THUMB_EPSILON) return;
 
@@ -92,19 +117,25 @@ private:
 		setter(value);
 	}
 
-	void syncVolumeFields() {
+	void syncFields() {
+		if (!m_fields->musicField && !m_fields->sfxField) return;
+
 		auto gameManager = GameManager::sharedState();
 		if (!gameManager) return;
 
-		this->followSlider(this->m_musicSlider, m_fields->lastMusicThumb, [](float value) {
+		this->followSlider(this->m_musicSlider, m_fields->lastMusic, [](float value) {
 			audio::setMusicVolume(value);
 		});
-		this->followSlider(this->m_sfxSlider, m_fields->lastSfxThumb, [](float value) {
+		this->followSlider(this->m_sfxSlider, m_fields->lastSfx, [](float value) {
 			audio::setSfxVolume(value);
 		});
 
-		ui::syncPercentField(m_fields->musicField, gameManager->m_bgVolume);
-		ui::syncPercentField(m_fields->sfxField, gameManager->m_sfxVolume);
+		auto music = this->m_musicSlider ? this->m_musicSlider->getValue()
+										 : gameManager->m_bgVolume;
+		auto sfx = this->m_sfxSlider ? this->m_sfxSlider->getValue() : gameManager->m_sfxVolume;
+
+		ui::syncPercentField(m_fields->musicField, music);
+		ui::syncPercentField(m_fields->sfxField, sfx);
 	}
 
 	void buildPercentFields() {
@@ -115,16 +146,11 @@ private:
 		auto add = [&](Slider* slider, TextInput*& outField) {
 			if (!slider || outField) return;
 
-			auto world = content->convertToWorldSpace(
-				slider->getPosition() + CCPoint{ 0.f, FIELD_OFFSET_Y }
-			);
-
 			auto node = ui::makePercentField(
-				outField,
-				[this, slider](float value) { this->onTyped(slider, value); },
+				outField, [this, slider](float value) { this->onTyped(slider, value); },
 				FIELD_SCALE
 			);
-			node->setPosition(content->convertToNodeSpace(world));
+			node->setPosition(slider->getPosition() + CCPoint { FIELD_OFFSET_X, 0.f });
 			content->addChild(node, 100);
 		};
 
@@ -133,17 +159,23 @@ private:
 	}
 
 	void onTyped(Slider* slider, float value) {
-		if (slider && slider == this->m_sfxSlider) {
+		auto isSfx = slider && slider == this->m_sfxSlider;
+
+		if (isSfx) {
 			audio::setSfxVolume(value);
-			slider->setValue(value);
-			m_fields->lastSfxThumb = slider->getValue();
 		}
 		else if (slider) {
 			audio::setMusicVolume(value);
-			slider->setValue(value);
-			m_fields->lastMusicThumb = slider->getValue();
 		}
 
-		this->syncVolumeFields();
+		if (slider) {
+			slider->setValue(value);
+			// the thumb snaps to a pixel - remember where it landed, so the value that was
+			// typed is not replaced by the snapped one on the next frame
+			auto snapped = slider->getValue();
+			(isSfx ? m_fields->lastSfx : m_fields->lastMusic) = snapped;
+		}
+
+		this->syncFields();
 	}
 };

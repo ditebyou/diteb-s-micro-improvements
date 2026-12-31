@@ -49,6 +49,8 @@ public:
 		float lastMusicThumb = -1.f;
 		float lastSfxThumb = -1.f;
 		float lastMenuMusicThumb = -1.f;
+
+		int dragListener = 0;
 	};
 
 	void customSetup() {
@@ -67,8 +69,13 @@ public:
 		this->buildPercentFields(container);
 		this->syncVolumeFields();
 
-		// the slider callbacks of the game do not fire for every step of a drag, so the
-		// fields are brought up to date every frame instead of on the slider handlers
+		// the slider callbacks of the game do not fire for every step of a drag, so a drag is
+		// reported by the `SliderTouchLogic` hook and the fields are also checked every frame
+		if (!m_fields->dragListener) {
+			m_fields->dragListener = ui::addVolumeDragListener(this, [this] {
+				this->syncVolumeFields();
+			});
+		}
 		this->scheduleUpdate();
 	}
 
@@ -142,8 +149,12 @@ private:
 			audio::setMenuMusicVolume(value);
 		});
 
-		ui::syncPercentField(m_fields->musicField, gameManager->m_bgVolume);
-		ui::syncPercentField(m_fields->sfxField, gameManager->m_sfxVolume);
+		// the thumb is what the player drags, so it is the source of truth for the number
+		auto music = this->m_musicSlider ? this->m_musicSlider->getValue() : gameManager->m_bgVolume;
+		auto sfx = this->m_sfxSlider ? this->m_sfxSlider->getValue() : gameManager->m_sfxVolume;
+
+		ui::syncPercentField(m_fields->musicField, music);
+		ui::syncPercentField(m_fields->sfxField, sfx);
 		ui::syncPercentField(m_fields->menuMusicField, audio::menuMusicVolume());
 	}
 

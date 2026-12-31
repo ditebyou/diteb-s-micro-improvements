@@ -8,76 +8,34 @@
 	},
 	"id": "diteb.micro-improvements",
 	"name": "Diteb's Micro Improvements",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"developer": "Diteb",
-	"description": "Pause stats (ported from Pause Stats by XJotaBeLikeX), real audio controls (Menu Music slider + exact percentage inputs) and an AML to CML macro converter that opens from the pause menu.",
+	"description": "Pause stats (ported from Pause Stats by XJotaBeLikeX), real audio controls (Menu Music slider + exact percentage inputs), a tidy pause menu (hide vanilla side buttons) and an AML to CML macro converter that lives inside the pause menu.",
 	"tags": [
 		"utility",
 		"offline",
 		"enhancement"
 	],
 	"settings": {
+		"audio-title": {
+			"type": "title",
+			"name": "Audio"
+		},
+		"enable_audio_controls": {
+			"type": "bool",
+			"default": true,
+			"name": "Volume Controls",
+			"description": "Menu Music becomes a real slider, and Music / SFX / Menu Music get an inline percentage field (two decimals) in the main menu settings and in the pause menu."
+		},
+		"stats-title": {
+			"type": "title",
+			"name": "Pause Stats"
+		},
 		"enable_pause_stats": {
 			"type": "bool",
 			"default": true,
 			"name": "Pause Stats",
 			"description": "Show the level stats in the pause menu (ported from Pause Stats by XJotaBeLikeX)."
-		},
-		"enable_audio_controls": {
-			"type": "bool",
-			"default": true,
-			"name": "Audio Controls",
-			"description": "Menu Music slider + percentage inputs for Music, SFX and Menu Music."
-		},
-		"enable_macro_converter": {
-			"type": "bool",
-			"default": true,
-			"name": "AML to CML Converter",
-			"description": "Show the AML to CML button in the pause menu."
-		},
-		"macro_auto_convert": {
-			"type": "bool",
-			"default": true,
-			"name": "Auto-convert on start",
-			"description": "On game launch, convert every .aml in the aml folder whose .cml is missing or older."
-		},
-		"macro_frame_offset": {
-			"type": "int",
-			"default": 1,
-			"min": -100,
-			"max": 100,
-			"name": "Frame offset",
-			"description": "Frames added to every input during conversion. +1 matches xdBot recording."
-		},
-		"macro_clean_releases": {
-			"type": "bool",
-			"default": true,
-			"name": "Clean orphan releases",
-			"description": "Remove release events for buttons that were never pressed (restart / end of recording)."
-		},
-		"macro_author": {
-			"type": "string",
-			"default": "",
-			"name": "Macro author",
-			"description": "Written into converted .cml files."
-		},
-		"macro_button_x": {
-			"type": "float",
-			"default": 60.0,
-			"name": "Button X",
-			"description": "X position of the AML to CML button in the pause menu (from the left edge)."
-		},
-		"macro_button_y": {
-			"type": "float",
-			"default": 60.0,
-			"name": "Button Y",
-			"description": "Y position of the AML to CML button in the pause menu (from the bottom edge)."
-		},
-		"macro_button_scale": {
-			"type": "float",
-			"default": 0.55,
-			"name": "Button scale",
-			"description": "Size of the AML to CML button in the pause menu."
 		},
 		"show_attempts": {
 			"type": "bool",
@@ -186,6 +144,110 @@
 			"control": {
 				"slider": true
 			}
+		},
+		"pause-menu-title": {
+			"type": "title",
+			"name": "Pause Menu Buttons"
+		},
+		"enable_pause_button_hiding": {
+			"type": "bool",
+			"default": false,
+			"name": "Hide Vanilla Side Buttons",
+			"description": "Master switch for the toggles below. Hidden buttons leave no gaps: the remaining side buttons (including the ones from other mods) move up to fill the column."
+		},
+		"hide_btn_deaths": {
+			"type": "bool",
+			"default": false,
+			"name": "Left 1 - Deaths (skull)"
+		},
+		"hide_btn_markers": {
+			"type": "bool",
+			"default": false,
+			"name": "Left 2 - Markers (X)"
+		},
+		"hide_btn_comments": {
+			"type": "bool",
+			"default": false,
+			"name": "Left 3 - Level Comments"
+		},
+		"hide_btn_quests": {
+			"type": "bool",
+			"default": false,
+			"name": "Left 4 - Quests (scroll)"
+		},
+		"hide_btn_hide_ui": {
+			"type": "bool",
+			"default": false,
+			"name": "Right - Eye (hide UI)"
+		},
+		"hide_btn_options": {
+			"type": "bool",
+			"default": false,
+			"name": "Right - Options (gear)"
+		},
+		"converter-title": {
+			"type": "title",
+			"name": "AML to CML Converter"
+		},
+		"enable_macro_converter": {
+			"type": "bool",
+			"default": true,
+			"name": "AML to CML Converter",
+			"description": "Show the AML to CML button in the pause menu and open the converter window inside the pause menu."
+		},
+		"macro_input_dir": {
+			"type": "string",
+			"default": "",
+			"name": "Macro Folder",
+			"description": "Folder the converter reads .aml files from. Leave empty for the mod's own <save>/aml folder - the Browse button in the converter window fills this in for you."
+		},
+		"macro_auto_convert": {
+			"type": "bool",
+			"default": true,
+			"name": "Auto-convert on start",
+			"description": "On game launch, convert every .aml in the macro folder whose .cml is missing or older."
+		},
+		"macro_frame_offset": {
+			"type": "int",
+			"default": 1,
+			"min": -100,
+			"max": 100,
+			"name": "Frame offset",
+			"description": "Frames added to every input during conversion. +1 matches xdBot recording."
+		},
+		"macro_clean_releases": {
+			"type": "bool",
+			"default": true,
+			"name": "Clean orphan releases",
+			"description": "Remove release events for buttons that were never pressed (restart / end of recording)."
+		},
+		"macro_author": {
+			"type": "string",
+			"default": "",
+			"name": "Macro author",
+			"description": "Written into converted .cml files."
+		},
+		"converter-button-title": {
+			"type": "title",
+			"name": "Converter Button"
+		},
+		"macro_button_x": {
+			"type": "float",
+			"default": 60.0,
+			"name": "Button X",
+			"description": "X position of the AML to CML button in the pause menu (from the left edge)."
+		},
+		"macro_button_y": {
+			"type": "float",
+			"default": 60.0,
+			"name": "Button Y",
+			"description": "Y position of the AML to CML button in the pause menu (from the bottom edge)."
+		},
+		"macro_button_scale": {
+			"type": "float",
+			"default": 0.55,
+			"name": "Button scale",
+			"description": "Size of the AML to CML button in the pause menu."
 		}
 	}
 }

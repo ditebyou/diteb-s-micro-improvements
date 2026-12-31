@@ -47,8 +47,12 @@ class $modify(DitebMacroMenuLayer, MenuLayer) {
 /**
  * The converter lives in the pause menu: a small button that opens the AML to CML window.
  *
- * Its position and size come from the mod settings (`macro_button_x`, `macro_button_y`,
- * `macro_button_scale`), which is the easiest way to move it out of the way of other mods.
+ * The window is added as a child of the pause layer, so it is part of the pause menu instead
+ * of a loose popup on top of it - it fades in over the pause menu and disappears with it.
+ *
+ * The position and size of the button come from the mod settings (`macro_button_x`,
+ * `macro_button_y`, `macro_button_scale`), which is the easiest way to move it out of the way
+ * of other mods.
  */
 class $modify(DitebMacroPauseLayer, PauseLayer) {
 	void customSetup() {
@@ -68,10 +72,18 @@ class $modify(DitebMacroPauseLayer, PauseLayer) {
 
 		auto sprite = ButtonSprite::create("AML to CML", "goldFont.fnt", "GJ_button_05.png", 0.8f);
 		sprite->setScale(scale);
+
+		auto weak = WeakRef<PauseLayer>(this);
 		auto button = CCMenuItemExt::createSpriteExtra(
-			sprite, [](CCMenuItemSpriteExtra*) {
+			sprite, [weak](CCMenuItemSpriteExtra*) {
+				auto layer = weak.lock();
+				if (!layer) return;
+
+				// one window at a time
+				if (layer->getChildByID("aml-to-cml-popup"_spr)) return;
+
 				if (auto popup = diteb::MacroConverterPopup::create()) {
-					popup->show();
+					popup->showIn(layer.data());
 				}
 			}
 		);

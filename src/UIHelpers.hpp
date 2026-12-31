@@ -34,4 +34,32 @@ namespace diteb::ui {
 	/// Writes `value` into the field as "80" / "2.3" / "99.9", unless the player is typing in
 	/// it right now (then the text is left to them).
 	void syncPercentField(geode::TextInput* input, float value);
+
+	/// Listens to *every* slider drag in the game.
+	///
+	/// Geometry Dash only reports the value of a slider when the thumb is released, which is
+	/// why the percentages used to lag behind the thumb. The drag itself is handled by
+	/// `SliderTouchLogic`, so instead of guessing when a slider moved, the fields are told
+	/// about it the moment the thumb is dragged - exactly like the Menu Music slider in the
+	/// main menu settings behaves.
+	///
+	/// `owner` is only used to drop the listener automatically once the layer is gone.
+	int addVolumeDragListener(cocos2d::CCObject* owner, std::function<void()> listener);
+	void removeVolumeDragListener(int id);
+
+	/// Called by the `SliderTouchLogic` hook. Runs every listener whose owner is still alive.
+	void notifyVolumeDrag();
+
+	/// A modern looking card for the converter window: a dark rounded box with a dashed
+	/// border, like the drop zone of the web version. Anchored bottom left.
+	cocos2d::CCNode* makeDashedCard(
+		cocos2d::CCSize size, cocos2d::ccColor3B fill = { 26, 34, 54 },
+		cocos2d::ccColor4B border = { 92, 116, 156, 255 }, unsigned char fillOpacity = 255
+	);
+
+	/// Plain line of text with a shadow, used all over the converter window.
+	cocos2d::CCLabelBMFont* makeLabel(
+		cocos2d::CCNode* parent, std::string const& text, float scale, cocos2d::ccColor3B color,
+		cocos2d::CCPoint position
+	);
 }
